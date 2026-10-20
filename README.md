@@ -3,7 +3,7 @@
   <img src="Doc/images/naruto-senki-v2.png" alt="Naruto Senki V2" height="200">
 </p>
 
-# Naruto Senki - V2 (Unlocked)
+# Naruto Senki (Unlocked)
 
 A 2D side-scrolling Naruto battle game built on cocos2d-x 2.x with C++ and Lua.
 This fork unlocks every game mode and feature on all platforms. Skill cooldowns
@@ -24,7 +24,6 @@ are unchanged.
   Tsunade, Tenten, Konan and Karin no longer needs 100 wins.
 - **Return button everywhere.** The character select screen has a back button on
   every platform, not just desktop.
-- **New startup splash.** `coinleft.png` replaces the original studio logo.
 
 ## Building
 
