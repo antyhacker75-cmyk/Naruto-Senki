@@ -1,0 +1,32 @@
+# macOS
+.DS_Store
+
+# Android Studio / Gradle
+local.properties
+.gradle/
+.idea/
+.cxx/
+.externalNativeBuild/
+projects/NarutoSenki/proj.android-studio/build/
+projects/NarutoSenki/proj.android-studio/app/build/
+projects/NarutoSenki/proj.android-studio/app/assets/
+projects/NarutoSenki/proj.android-studio/app/libs/
+projects/NarutoSenki/proj.android-studio/app/obj/
+*.apk
+*.aab
+
+# Xcode
+cocos2dx/proj.mac/build/
+projects/NarutoSenki/proj.mac/build/
+projects/NarutoSenki/proj.ios/build/
+xcuserdata/
+DerivedData/
+
+# Desktop build output
+/lib/
+__BIN__/
+Build/NarutoSenki/
+Build/NarutoSenki.tar.gz
+projects/NarutoSenki/proj.linux/bin/
+projects/NarutoSenki/proj.linux/obj/
+.vs/
