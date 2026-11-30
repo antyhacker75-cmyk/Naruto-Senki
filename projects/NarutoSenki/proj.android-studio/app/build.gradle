@@ -18,9 +18,9 @@ android {
             if (PROP_BUILD_TYPE == 'ndk-build') {
                 ndkBuild {
                     targets 'cocos2dcpp'
-                    // arguments 'NDK_TOOLCHAIN_VERSION=clang'
                     arguments '-j' + Runtime.runtime.availableProcessors()
-                    arguments 'NDK_TOOLCHAIN_VERSION=4.9'
+                    // Use the NDK's supported Clang toolchain for both 32-bit and 64-bit ABIs.
+                    arguments 'NDK_TOOLCHAIN_VERSION=clang'
                     // arguments 'APP_PLATFORM=android-'+PROP_APP_PLATFORM
 
                     def module_paths = [
