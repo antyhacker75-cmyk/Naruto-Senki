@@ -26,7 +26,7 @@ LOCAL_SRC_FILES := ../cocos2dx_support/CCLuaBridge.cpp \
 LOCAL_EXPORT_C_INCLUDES := $(LOCAL_PATH)/../tolua \
                            $(LOCAL_PATH)/../cocos2dx_support \
                            $(LOCAL_PATH)/../xxtea \
-			               $(LOCAL_PATH)/../luajit/include
+                           $(LOCAL_PATH)/../luajit/include
 
 LOCAL_C_INCLUDES := $(LOCAL_PATH)/ \
                     $(LOCAL_PATH)/../tolua \
@@ -38,7 +38,7 @@ LOCAL_C_INCLUDES := $(LOCAL_PATH)/ \
                     $(LOCAL_PATH)/../../../cocos2dx/kazmath/include \
                     $(LOCAL_PATH)/../../../CocosDenshion/include \
                     $(LOCAL_PATH)/../../../extensions \
-                    $(LOCAL_PATH)/../xxtea \
+                    $(LOCAL_PATH)/../../../external \
                     $(LOCAL_PATH)/../../../external/sqlite3/src \
                     $(LOCAL_PATH)/../../../projects/NarutoSenki/Classes \
                     $(LOCAL_PATH)/../../../projects/NarutoSenki/Classes/Core \
@@ -46,7 +46,6 @@ LOCAL_C_INCLUDES := $(LOCAL_PATH)/ \
 
 LOCAL_WHOLE_STATIC_LIBRARIES := luajit_static
 LOCAL_WHOLE_STATIC_LIBRARIES += cocos_extension_static
-
 
 include $(BUILD_STATIC_LIBRARY)
 
