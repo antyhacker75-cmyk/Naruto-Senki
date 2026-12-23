@@ -36,8 +36,9 @@ public:
 
 	static GearLayer *create(RenderTexture *snapshoot);
 
-private:
 	void onResume(Ref *sender);
+
+private:
 	void onGearBuy(Ref *sender);
 };
 

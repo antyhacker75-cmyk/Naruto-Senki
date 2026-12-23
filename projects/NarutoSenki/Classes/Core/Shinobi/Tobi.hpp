@@ -157,7 +157,7 @@ class Tobi : public Hero
 			if (getGroup() != hero->getGroup() && hero->isPlayerOrCom() && hero->getState() != State::HURT && hero->getState() != State::DEAD)
 			{
 				float distanceX = (hero->getPosition() - getPosition()).x;
-				if (distanceX < kAttackRange)
+				if (abs(distanceX) < kAttackRange)
 				{
 					if (!hero->_isVisable)
 					{

@@ -92,7 +92,7 @@ end
 
 function GameScene:onFinish()
     if not self.pushMenu then
-        audio.playMusic(ns.music.INTRO_MUSIC, true)
+        if save.isBGM() then audio.playMusic(ns.music.INTRO_MUSIC, true) end
 
         local btm_btn = ui.newImageMenuItem({
             image = 'push_start.png',

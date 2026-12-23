@@ -167,7 +167,7 @@ class Pain : public Hero
 
 			if (isFreeState())
 			{
-				if (_isCanSkill1 && !_buffStartTime)
+				if (_isCanSkill1 && !_healBuffTime)
 				{
 					int countNum = 0;
 					for (auto hero : getGameLayer()->_CharacterArray)
@@ -177,7 +177,7 @@ class Pain : public Hero
 							hero->getState() == State::DEAD)
 						{
 							Vec2 sp = hero->getPosition() - getPosition();
-							if (abs(sp.x) == winSize.width || abs(sp.y) == winSize.height)
+							if (abs(sp.x) <= winSize.width && abs(sp.y) <= winSize.height)
 							{
 								countNum++;
 							}

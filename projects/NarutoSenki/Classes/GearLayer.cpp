@@ -76,15 +76,15 @@ GearType GearButton::getBtnType()
 
 void GearButton::click()
 {
+	if (_isBuyed)
+		return;
+
 	if (_delegate->currentGear != _gearType && UserDefault::sharedUserDefault()->getBoolForKey("isVoice"))
 	{
 		SimpleAudioEngine::sharedEngine()->playEffect("Audio/Menu/select.ogg");
 	}
 
-	if (!_isBuyed)
-	{
-		_delegate->currentGear = _gearType;
-	}
+	_delegate->currentGear = _gearType;
 
 	auto frame = getSpriteFrame("gearDetail_{:02d}.png", (int)_gearType);
 	_delegate->gearDetail->setDisplayFrame(frame);
@@ -230,7 +230,12 @@ GearLayer::GearLayer()
 
 GearLayer::~GearLayer()
 {
-	getGameLayer()->_isGear = false;
+	// 商店关掉后马上又打开时，旧界面晚一步才销毁，不能把新界面的状态清掉
+	if (getGameLayer() && getGameLayer()->_gearLayer == this)
+	{
+		getGameLayer()->_isGear = false;
+		getGameLayer()->_gearLayer = nullptr;
+	}
 }
 
 bool GearLayer::init(RenderTexture *snapshoot)
@@ -310,8 +315,6 @@ void GearLayer::confirmPurchase()
 {
 	// this function for keyboard buy event
 	onGearBuy(nullptr);
-	// refresh HUB
-	getGameLayer()->getHudLayer()->updateGears();
 }
 
 void GearLayer::onResume(Ref *sender)
@@ -329,9 +332,10 @@ void GearLayer::onGearBuy(Ref *sender)
 		SimpleAudioEngine::sharedEngine()->playEffect("Audio/Menu/confirm.ogg");
 	}
 
-	if (getGameLayer()->currentPlayer->setGear(currentGear))
+	if (currentGear != GearType::None && getGameLayer()->currentPlayer->setGear(currentGear))
 	{
 		updatePlayerGear();
+		getGameLayer()->getHudLayer()->updateGears();
 	}
 }
 
@@ -400,6 +404,7 @@ void GearLayer::updateGearList()
 			currentGear = GearType(i);
 			auto frame = getSpriteFrame("gearDetail_{:02d}.png", i);
 			gearDetail->setDisplayFrame(frame);
+			gearBigIcon->setDisplayFrame(getSpriteFrame("gear_{:02d}.png", i));
 		}
 
 		btn->setPosition(Vec2(6 + column * 46, -row * 60));

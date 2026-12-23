@@ -563,7 +563,9 @@ bool CCTexturePVR::createGLTexture()
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     }
     
-    CHECK_GL_ERROR_DEBUG(); // clean possible GL error
+    // 清掉之前残留的 GL 错误，否则下面会误以为这张图上传失败（发布版里 CHECK_GL_ERROR_DEBUG 是空的）
+    for (int i = 0; i < 16 && glGetError() != GL_NO_ERROR; i++)
+        ;
     
 	GLenum internalFormat = m_pPixelFormatInfo->internalFormat;
 	GLenum format = m_pPixelFormatInfo->format;

@@ -195,11 +195,15 @@ class Choji : public Hero
 
 	void setActionResume() override
 	{
+		if (_skillChangeBuffValue == 0) // 没有变大，不用还原
+			return;
+
 		unschedule(schedule_selector(Choji::resumeAction));
 
 		setNAttackValue(getNAttackValue() - 460);
 		_nAttackRangeX = 16;
 		_nAttackRangeY = 48;
+		_nAttackType = _originNAttackType;
 
 		_isOnlySkillLocked = false;
 		_isArmored = false;
@@ -217,24 +221,6 @@ class Choji : public Hero
 		}
 
 		_skillChangeBuffValue = 0;
-	}
-
-	void dealloc() override
-	{
-		Hero::dealloc();
-
-		// TODO: Only remove the blood loss buff caused by this hero's attack
-		for (auto hero : getGameLayer()->_CharacterArray)
-		{
-			if (hero->_isSticking)
-			{
-				if (hero->getState() != State::DEAD)
-				{
-					hero->removeLostBlood(0.1f);
-					hero->idle();
-				}
-			}
-		}
 	}
 
 private:

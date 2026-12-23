@@ -324,13 +324,11 @@ void CCDirector::calculateDeltaTime(void)
         m_fDeltaTime = MAX(0, m_fDeltaTime);
     }
 
-#ifdef DEBUG
-    // If we are debugging our code, prevent big delta time
+    // 电脑睡眠唤醒或卡顿之后，不要把整段时间算进一帧
     if(m_fDeltaTime > 0.2f)
     {
         m_fDeltaTime = 1 / 60.0f;
     }
-#endif
 
     *m_pLastUpdate = now;
 }
@@ -615,7 +613,8 @@ void CCDirector::pushScene(CCScene *pScene)
 {
     CCAssert(pScene, "the scene should not null");
 
-    m_bSendCleanupToScene = false;
+    // 同一帧里先 popScene 再 pushScene 时，正在显示的场景已经不在栈里了，仍然要清理它
+    m_bSendCleanupToScene = m_pRunningScene && !m_pobScenesStack->containsObject(m_pRunningScene);
 
     m_pobScenesStack->addObject(pScene);
     m_pNextScene = pScene;
@@ -624,6 +623,11 @@ void CCDirector::pushScene(CCScene *pScene)
 void CCDirector::popScene(void)
 {
     CCAssert(m_pRunningScene != NULL, "running scene should not null");
+
+    // 刚 pushScene、还没来得及显示就被 popScene 的场景，在这里直接清理
+    CCScene *top = (CCScene*)m_pobScenesStack->lastObject();
+    if (top && top != m_pRunningScene && top == m_pNextScene)
+        top->cleanup();
 
     m_pobScenesStack->removeLastObject();
     unsigned int c = m_pobScenesStack->count();
@@ -636,6 +640,12 @@ void CCDirector::popScene(void)
     {
         m_bSendCleanupToScene = true;
         m_pNextScene = (CCScene*)m_pobScenesStack->objectAtIndex(c - 1);
+        // 要回到的就是正在显示的场景：不用切换。否则它会被当成旧场景清理掉，动作和定时器全部停住
+        if (m_pNextScene == m_pRunningScene)
+        {
+            m_pNextScene = NULL;
+            m_bSendCleanupToScene = false;
+        }
     }
 }
 

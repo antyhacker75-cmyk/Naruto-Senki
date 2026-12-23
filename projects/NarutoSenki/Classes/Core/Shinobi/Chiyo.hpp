@@ -8,7 +8,10 @@ class Chiyo : public Hero
 	{
 		Hero::setID(name, role, group);
 
-		getGameLayer()->onHUDInitialized(BIND(Chiyo::tryLockSkillButton));
+		if (getGameLayer()->isHUDInit())
+			tryLockSkillButton();
+		else
+			getGameLayer()->onHUDInitialized(BIND(Chiyo::tryLockSkillButton));
 	}
 
 	void perform() override
@@ -43,7 +46,7 @@ class Chiyo : public Hero
 
 			if (isFreeState())
 			{
-				if (_isCanOugis1 && !_isControlled && !_buffStartTime)
+				if (_isCanOugis1 && !_isControlled && !_healBuffTime)
 				{
 					int countNum = 0;
 					for (auto hero : getGameLayer()->_CharacterArray)
@@ -177,7 +180,7 @@ class Chiyo : public Hero
 	}
 
 private:
-	void tryLockSkillButton()
+	void tryLockSkillButton() override
 	{
 		if (isPlayer())
 		{

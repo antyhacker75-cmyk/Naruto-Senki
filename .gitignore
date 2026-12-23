@@ -30,3 +30,9 @@ Build/NarutoSenki.tar.gz
 projects/NarutoSenki/proj.linux/bin/
 projects/NarutoSenki/proj.linux/obj/
 .vs/
+
+# Mac 一键编译的输出
+/dist/
+/.derived/
+/scripting/lua/luajit/LuaJIT/
+/scripting/lua/luajit/mac/

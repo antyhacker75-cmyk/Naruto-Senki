@@ -12,8 +12,9 @@ public:
 private:
 	uint8_t konohaRebornCount;
 	uint8_t akatsukiRebornCount;
-	uint8_t konohaLiveCount;
-	uint8_t akatsukiLiveCount;
+	// 复活次数用完后，每队不再复活的人数
+	uint8_t konohaLostCount;
+	uint8_t akatsukiLostCount;
 
 public:
 	void init()
@@ -23,8 +24,8 @@ public:
 		konohaRebornCount = kRebornCount;
 		akatsukiRebornCount = kRebornCount;
 
-		konohaLiveCount = kHeroAmount;
-		akatsukiLiveCount = kHeroAmount;
+		konohaLostCount = 0;
+		akatsukiLostCount = 0;
 
 		gd.isHardCore = true;
 	}
@@ -50,20 +51,22 @@ public:
 	{
 		// CCLOG("[Character Dead] Name: %s, Role: %s, Group: %s", c->getName().c_str(), c->getRole(), c->getGroup());
 
-		if (c->isPlayerOrCom())
+		if (c->isPlayerOrCom() && c->isNotGuardian() && c->getState() != State::DEAD)
 		{
 			uint8_t &count = c->isKonohaGroup() ? konohaRebornCount : akatsukiRebornCount;
-			uint8_t &liveCount = c->isKonohaGroup() ? konohaLiveCount : akatsukiLiveCount;
+			uint8_t &lostCount = c->isKonohaGroup() ? konohaLostCount : akatsukiLostCount;
 			if (count == 0)
 			{
+				if (!c->enableReborn)
+					return;
 				c->enableReborn = false;
-				if (liveCount == 0)
+				lostCount++;
+				if (lostCount == kHeroAmount)
 					getGameLayer()->onGameOver(c->getGroup() != playerGroup);
 			}
 			else
 			{
 				count--;
-				liveCount--;
 				setRandomHero(c);
 				c->unschedule(schedule_selector(CharacterBase::resumeAction));
 			}
@@ -74,10 +77,8 @@ public:
 	{
 		// CCLOG("[Character Reborn] Name: %s, Role: %s, Group: %s", c->getName().c_str(), c->getRole(), c->getGroup());
 
-		if (c->isPlayerOrCom())
-		{
-			uint8_t liveCount = c->isKonohaGroup() ? konohaLiveCount++ : akatsukiLiveCount++;
-		}
+		if (heroVector.empty()) // 对局刚好结束，名单已经清空
+			return;
 
 		if (c->changeCharId > -1)
 		{
@@ -96,7 +97,9 @@ public:
 				// If the character has changed, then cleanup
 				CCNotificationCenter::sharedNotificationCenter()->removeAllObservers(c);
 				c->stopAllActions();
-				for (auto mo : c->getMonsterArray())
+				auto monsters = std::move(c->getMonsterArray());
+				c->getMonsterArray().clear();
+				for (auto mo : monsters)
 				{
 					if (auto heroMo = dynamic_cast<Hero *>(mo))
 					{
@@ -124,12 +127,7 @@ public:
 
 				// load new char assets
 				LoadLayer::perloadCharIMG(newCharName);
-				// Unload old character assets if not used by the other player or AI
-				auto oldCharName = c->getName();
-				if (std::find(heroVector.begin(), heroVector.end(), oldCharName) == heroVector.end())
-				{
-					LoadLayer::unloadCharIMG(c);
-				}
+				// 旧角色的图片留到对局结束再卸载：同一角色的变身形态可能还在场上
 			}
 			auto hudLayer = gameLayer->getHudLayer();
 			auto newChar = gameLayer->addHero(newCharName, c->getRole(), c->getGroup(), c->getSpawnPoint(), c->getCharId());
@@ -204,6 +202,7 @@ public:
 				gameLayer->currentPlayer = newChar;
 				// reset hud layer
 				hudLayer->updateSkillButtons();
+				updateLockedButtons(newChar);
 				hudLayer->resetSkillButtons();
 
 				hudLayer->status_hpbar->setOpacity(255);
@@ -218,6 +217,23 @@ public:
 	}
 
 private:
+	// 上一个角色锁住的奥义不能留给新角色；新角色自己的限制重新加上
+	void updateLockedButtons(CharacterBase *c)
+	{
+		auto hudLayer = getGameLayer()->getHudLayer();
+		for (auto button : {hudLayer->skill4Button, hudLayer->skill5Button})
+			if (button->_isLock)
+				button->unLock();
+		c->tryLockSkillButton();
+		// 李要先开门，角都的奥义 1 要有心脏、奥义 2 是自动复活
+		bool isLee = c->getName() == HeroEnum::Lee;
+		bool isKakuzu = c->getName() == HeroEnum::Kakuzu;
+		if (c->getLV() >= 2 && (isLee || (isKakuzu && c->hearts < 1)))
+			hudLayer->skill4Button->setLock();
+		if (c->getLV() >= 4 && (isLee || isKakuzu))
+			hudLayer->skill5Button->setLock();
+	}
+
 	void setRandomHero(CharacterBase *c)
 	{
 		auto index = getIndexByHero(c);

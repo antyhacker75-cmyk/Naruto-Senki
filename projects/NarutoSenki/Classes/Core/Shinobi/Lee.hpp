@@ -45,10 +45,12 @@ class Lee : public Hero
 			else if (htLv == 3)
 			{
 				setTransform();
+				setSAttackValue2(getSAttackValue2() + 100); // 变身会重读数值，补回第二门的加成
 
 				if (isPlayer())
 				{
 					getGameLayer()->getHudLayer()->skill3Button->setLock();
+					getGameLayer()->getHudLayer()->skill5Button->setLock();
 				}
 
 				if (_skillBuffEffect)
@@ -408,7 +410,7 @@ class Lee : public Hero
 	bool isEnableSkill05() override { return htLv >= 3; }
 
 private:
-	void tryLockSkillButton()
+	void tryLockSkillButton() override
 	{
 		if (htLv < 3 && isPlayer())
 		{

@@ -38,6 +38,7 @@ public:
 	virtual void		setHPbar();
 	virtual void		changeHPbar();
 	virtual void		setShadows();
+	void				removeFromParentAndCleanup(bool cleanup) override;
 
 	PPROP(string, _name, Name);
 	PPROP(Role, _role, Role);
@@ -79,8 +80,10 @@ public:
 	Sprite*				_dehealBuffEffect;
 	Effect*				_healItemEffect;
 	Effect*				_speedItemEffect;
-	float				_buffStartTime;
-	float				_debuffStartTime;
+	// 治疗、灼烧效果已经持续的秒数，0 表示没有该效果
+	float				_healBuffTime;
+	float				_dehealBuffTime;
+	static constexpr float kBuffStarted = 0.001f;
 	VPROP(int, _knockLength, KnockLength);
 	VPROP(bool, _knockDirection, KnockDirection);
 
@@ -237,7 +240,7 @@ public:
 	bool			_hurtFromRight;
 
 	int						_damageDisplayCount = 0;
-	uint32_t				damageEffectCount;
+	std::shared_ptr<uint32_t>	damageEffectCount;
 	PROP_Vector(vector<CharacterBase *>, _monsterArray, MonsterArray);
 
 	// movement
@@ -310,7 +313,7 @@ public:
 	void				disableShadow(Sprite *charN);
 
 	void				setItem(ABType type);
-	void				disableEffect();
+	void				disableEffect(Effect *effect);
 	void				disableHpBar(float dt);
 
 	void				disableShack();
@@ -344,25 +347,25 @@ public:
 	bool				_isCanOugis1;
 	bool				_isCanOugis2;
 
-	CCArray*			idleArray;
-	CCArray*			walkArray;
-	CCArray*			hurtArray;
-	CCArray*			airHurtArray;
-	CCArray*			knockDownArray;
-	CCArray*			floatArray;
-	CCArray*			deadArray;
-	CCArray*			nattackArray;
-	CCArray*			skill1Array;
-	CCArray*			skill2Array;
-	CCArray*			skill3Array;
-	CCArray*			skill4Array;
-	CCArray*			skill5Array;
+	CCArray*			idleArray = nullptr;
+	CCArray*			walkArray = nullptr;
+	CCArray*			hurtArray = nullptr;
+	CCArray*			airHurtArray = nullptr;
+	CCArray*			knockDownArray = nullptr;
+	CCArray*			floatArray = nullptr;
+	CCArray*			deadArray = nullptr;
+	CCArray*			nattackArray = nullptr;
+	CCArray*			skill1Array = nullptr;
+	CCArray*			skill2Array = nullptr;
+	CCArray*			skill3Array = nullptr;
+	CCArray*			skill4Array = nullptr;
+	CCArray*			skill5Array = nullptr;
 
-	CCArray*			skillSPC1Array;
-	CCArray*			skillSPC2Array;
-	CCArray*			skillSPC3Array;
-	CCArray*			skillSPC4Array;
-	CCArray*			skillSPC5Array;
+	CCArray*			skillSPC1Array = nullptr;
+	CCArray*			skillSPC2Array = nullptr;
+	CCArray*			skillSPC3Array = nullptr;
+	CCArray*			skillSPC4Array = nullptr;
+	CCArray*			skillSPC5Array = nullptr;
 
 
 	virtual void		dealloc();
@@ -371,6 +374,7 @@ public:
 
 	void				resumePauseStuff(float dt);
 
+	void stopDehealBuff();
 	void				lostBlood(float dt);
 	void				removeLostBlood(float dt);
 
@@ -406,6 +410,7 @@ public:
 	void				setDamgeEffect(const string &type);
 	void				setMonAttack(int skillNum);
 	void				setTransform();
+	void				updateSkillButtonCD();
 	void				setOugis();
 
 	virtual Hero*		createClone(int cloneTime);
@@ -469,6 +474,7 @@ public:
 	// UI
 	void updateHpBar();
 	void updateDataByLVOnly();
+	virtual void tryLockSkillButton() {}
 	void lockSkill4Button() {
 		if (isPlayer())
 			getGameLayer()->getHudLayer()->skill4Button->setLock();
@@ -547,7 +553,8 @@ public:
 	}
 	void removeAllMonAndCleanup(const string &name) {
 		if (hasMonsterArrayAny()) {
-			for (auto mo : _monsterArray)
+			auto monsters = _monsterArray;
+			for (auto mo : monsters)
 			{
 				if (mo->getName() == name)
 				{

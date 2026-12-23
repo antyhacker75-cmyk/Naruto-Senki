@@ -316,7 +316,7 @@ void Monster::dealloc()
 	{
 		_master->_isCanSkill1 = false;
 		_master->setActionResume();
-		_master->scheduleOnce(schedule_selector(CharacterBase::enableSkill1), _sAttackCD1);
+		_master->scheduleOnce(schedule_selector(CharacterBase::enableSkill1), _master->_sAttackCD1);
 
 		if (_master->isPlayer())
 		{
@@ -419,7 +419,8 @@ void Monster::setResume()
 {
 	if (getSecMaster())
 	{
-		getSecMaster()->dealloc();
+		if (getSecMaster()->getParent()) // 鹿丸阵亡时影子已经先被移除
+			getSecMaster()->dealloc();
 	}
 	else
 	{

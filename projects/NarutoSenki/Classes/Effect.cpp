@@ -12,6 +12,7 @@ bool Effect::init(const string &name, CharacterBase *attacker)
 	at = attacker;
 	if (!at)
 		return false;
+	_activeCount = at->damageEffectCount;
 
 	auto runAnim = [&](const string &prefix, size_t frameCount, uint8_t fps, bool isLoop)
 	{
@@ -53,8 +54,8 @@ bool Effect::init(const string &name, CharacterBase *attacker)
 		{"a_hit", [&]() { runAnim("bottom_damage_", 5, 20, false); setAnchorPoint(Vec2(0.5f, 0)); setPosition(Vec2(at->getPositionX() + 16, at->getPositionY())); }},
 		{"Kagura", [&]() { runAnim("Kagura_", 8, 10, false); }},
 		{"Hupo", [&]() { runAnim("Hupo_", 6, 10, false); }},
-		{"hp_restore", [&]() { auto seq = newSequence(createEffectAnimation(name + "_", 4, 5, false), CallFunc::create(std::bind(&CharacterBase::disableEffect, at))); runAction(seq); }},
-		{"speedUp", [&]() { auto seq = newSequence(createEffectAnimation(name + "_", 4, 5, false), CallFunc::create(std::bind(&CharacterBase::disableEffect, at))); runAction(seq); }},
+		{"hp_restore", [&]() { runAnim(name + "_", 4, 5, false); }},
+		{"speedUp", [&]() { runAnim(name + "_", 4, 5, false); }},
 		{"smk", [&]() { runAnim("smk_", 4, 10, false); setAnchorPoint(Vec2(0.5f, 0)); setPosition(at->getPosition()); if (UserDefault::sharedUserDefault()->getBoolForKey("isVoice")) SimpleAudioEngine::sharedEngine()->playEffect("Audio/Effect/poof.ogg"); }},
 		{"tishen", [&]() { runAnim("tishen_", 6, 10, false); setAnchorPoint(Vec2(0.5f, 0)); setPosition(at->getPosition()); }},
 		{"stun", [&]() { runAnim("stun_", 4, 5, false); setAnchorPoint(Vec2(0.5f, 0)); setPosition(Vec2(at->getPositionX(), at->getPositionY() + at->getContentSize().height - 2)); }},
@@ -141,10 +142,12 @@ FiniteTimeAction *Effect::createFontAnimation()
 
 void Effect::removeEffect()
 {
-	if (at->damageEffectCount > 0)
+	if (_activeCount && *_activeCount > 0)
 	{
-		at->damageEffectCount--;
+		--*_activeCount;
 	}
+	if (getParent() == at) // 挂在角色身上的特效：角色一定还在，先让它放掉指针
+		at->disableEffect(this);
 	stopAllActions();
 	removeFromParent();
 }

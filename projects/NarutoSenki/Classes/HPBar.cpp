@@ -48,18 +48,6 @@ void HPBar::loseHP(float percent)
 				getGameLayer()->initGard();
 			}
 		}
-
-		if (getGameLayer()->_hasSpawnedGuardian)
-		{
-			auto _slayer = _delegate->_slayer;
-			if (_slayer)
-			{
-				if (_delegate->getName() == gardTower)
-					_slayer->isHurtingTower = true;
-				else
-					_slayer->isHurtingTower = false;
-			}
-		}
 	}
 
 	if (percent <= 0)
@@ -291,7 +279,7 @@ void HPBar::loseHP(float percent)
 					if (_delegate->getState() == State::FLOAT ||
 						_delegate->getState() == State::AIRHURT)
 					{
-						setPositionY(_delegate->_originY);
+						_delegate->setPositionY(_delegate->_originY);
 						_delegate->_originY = 0;
 						getGameLayer()->reorderChild(_delegate, -_delegate->getPositionY());
 					}

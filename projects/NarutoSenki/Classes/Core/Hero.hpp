@@ -19,24 +19,15 @@ public:
 
 	~Hero()
 	{
-		CC_SAFE_RELEASE(idleArray);
-		CC_SAFE_RELEASE(walkArray);
-		CC_SAFE_RELEASE(deadArray);
-		CC_SAFE_RELEASE(hurtArray);
-		CC_SAFE_RELEASE(airHurtArray);
-		CC_SAFE_RELEASE(floatArray);
-		CC_SAFE_RELEASE(knockDownArray);
-		CC_SAFE_RELEASE(nattackArray);
-		CC_SAFE_RELEASE(skillSPC1Array);
-		CC_SAFE_RELEASE(skillSPC2Array);
-		CC_SAFE_RELEASE(skillSPC3Array);
-		CC_SAFE_RELEASE(skillSPC4Array);
-		CC_SAFE_RELEASE(skillSPC5Array);
-		CC_SAFE_RELEASE(skill1Array);
-		CC_SAFE_RELEASE(skill2Array);
-		CC_SAFE_RELEASE(skill3Array);
-		CC_SAFE_RELEASE(skill4Array);
-		CC_SAFE_RELEASE(skill5Array);
+		for (auto array : animationArrays())
+			CC_SAFE_RELEASE(*array);
+	}
+
+	vector<CCArray **> animationArrays()
+	{
+		return {&idleArray, &walkArray, &deadArray, &hurtArray, &airHurtArray, &floatArray, &knockDownArray, &nattackArray,
+				&skillSPC1Array, &skillSPC2Array, &skillSPC3Array, &skillSPC4Array, &skillSPC5Array,
+				&skill1Array, &skill2Array, &skill3Array, &skill4Array, &skill5Array};
 	}
 
 	bool init()
@@ -76,6 +67,10 @@ public:
 		}
 		CCArray *animationArray = CCArray::create();
 		KTools::readXMLToArray(fpath, animationArray);
+		// 变身会再次读取动画数据，换下来的旧数据在 initAction 之后放掉
+		vector<CCArray *> oldArrays;
+		for (auto array : animationArrays())
+			oldArrays.push_back(*array);
 
 		// init
 		CCArray *tmpAction = (CCArray *)(animationArray->objectAtIndex(0));
@@ -96,14 +91,13 @@ public:
 		{
 			setMaxHPValue(maxHP, false);
 			setHPValue(maxHP, false);
+			setKillNum(0);
 		}
 		setCKR(0);
 		setCKR2(0);
 		setHeight(tmpHeight);
 		setWalkSpeed(tmpSpeed);
 		_originSpeed = tmpSpeed;
-
-		setKillNum(0);
 
 		// init WalkFrame
 		tmpAction = (CCArray *)(animationArray->objectAtIndex(1));
@@ -278,6 +272,9 @@ public:
 		}
 
 		initAction();
+		for (size_t i = 0; i < oldArrays.size(); i++)
+			if (oldArrays[i] && oldArrays[i] != *animationArrays()[i])
+				oldArrays[i]->release();
 		CCNotificationCenter::sharedNotificationCenter()->addObserver(this, callfuncO_selector(CharacterBase::acceptAttack), "acceptAttack", nullptr);
 	}
 
@@ -397,6 +394,12 @@ public:
 			// TODO: Spectating Mode
 			// if (isPlayer())
 			// getGameLayer()->getHudLayer()->enableSpectatingMode();
+			unschedule(schedule_selector(Hero::countDown));
+			if (rebornSprite)
+			{
+				rebornSprite->removeFromParent();
+				rebornSprite = nullptr;
+			}
 			return;
 		}
 
@@ -487,7 +490,10 @@ public:
 
 		if (!_monsterArray.empty() && getName() != HeroEnum::Minato)
 		{
-			for (auto mo : _monsterArray)
+			// NOTE: 下面的 dealloc 会反过来从 _monsterArray 里删除自己，所以先取出来
+			auto monsters = std::move(_monsterArray);
+			_monsterArray.clear();
+			for (auto mo : monsters)
 			{
 				if (auto heroMo = dynamic_cast<Hero *>(mo))
 				{
@@ -502,7 +508,6 @@ public:
 					mo->removeFromParent();
 				}
 			}
-			_monsterArray.clear();
 		}
 
 		if (isClone() || isKugutsu() || isSummon())
@@ -555,7 +560,8 @@ public:
 	{
 		CharacterBase::doAI();
 		// Initial default AI handler
-		aiHandler = std::bind(&Hero::perform, this);
+		if (!aiHandler)
+			aiHandler = std::bind(&Hero::perform, this);
 	}
 
 	/** Perform default AI logic (Hero::perform) */

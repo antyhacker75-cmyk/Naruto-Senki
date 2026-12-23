@@ -71,6 +71,10 @@ void GameOver::listResult()
 		SimpleAudioEngine::sharedEngine()->playEffect("Audio/Menu/battle_over.ogg");
 
 	auto currPlayer = getGameLayer()->currentPlayer;
+	// 井野控制别人时 currentPlayer 是被控制的角色，战绩要算在玩家自己头上
+	for (auto hero : getGameLayer()->_CharacterArray)
+		if (hero->isPlayer())
+			currPlayer = hero;
 	auto half = Sprite::createWithSpriteFrameName(format("{}_half.png", currPlayer->getName()).c_str());
 
 	if (currPlayer->getName() == HeroEnum::Konan ||
@@ -119,15 +123,7 @@ void GameOver::listResult()
 
 	uint32_t _totalSecond = getGameLayer()->_minute * 60 + getGameLayer()->_second;
 	float resultScore = 0;
-	uint32_t killDead = currPlayer->getKillNum() - currPlayer->_deadNum;
-
-	// Verify that the game time is valid
-	if (_totalSecond != getGameLayer()->getTotalTime())
-	{
-		SimpleAudioEngine::sharedEngine()->stopBackgroundMusic(true);
-		Director::sharedDirector()->end();
-		return;
-	}
+	int killDead = (int)currPlayer->getKillNum() - (int)currPlayer->_deadNum;
 
 	if (getGameLayer()->_isHardCoreGame)
 	{
@@ -144,14 +140,14 @@ void GameOver::listResult()
 			resultScore = ((killDead - ((_totalSecond / 60.0f - 10) * 4)) / 40) * 100;
 	}
 
-	if (_totalSecond < 1 * 60 + 5 && _isWin)
-	{
-		SimpleAudioEngine::sharedEngine()->stopBackgroundMusic(true);
-		Director::sharedDirector()->end();
-		return;
-	}
-
 	int i = 0;
+	int rows = 0;
+	for (auto hero : getGameLayer()->_CharacterArray)
+		if (!hero->isClone() && !hero->isSummon() && !hero->isKugutsu() && !hero->isGuardian())
+			rows++;
+	// 4v4 有 8 行，缩小行距才放得下
+	float rowHeight = rows > 6 ? 150.0f / rows : 25;
+	float rowScale = rowHeight / 25;
 	uint32_t konohaKill = 0;
 	uint32_t akatsukiKill = 0;
 
@@ -182,6 +178,7 @@ void GameOver::listResult()
 
 		auto avator_small = Sprite::createWithSpriteFrameName(format("{}_small.png", hero->getName()).c_str());
 		avator_small->setAnchorPoint(Vec2(0, 0));
+		avator_small->setScale(rowScale);
 
 		uint32_t realKillNum = hero->getKillNum();
 
@@ -195,29 +192,29 @@ void GameOver::listResult()
 		}
 
 		auto killNum = CCLabelBMFont::create(to_cstr(realKillNum), Fonts::Default);
-		killNum->setScale(0.3f);
+		killNum->setScale(0.3f * rowScale);
 
 		auto deadNum = CCLabelBMFont::create(to_cstr(hero->_deadNum), Fonts::Default);
-		deadNum->setScale(0.3f);
+		deadNum->setScale(0.3f * rowScale);
 
 		auto flogNum = CCLabelBMFont::create(to_cstr(hero->_flogNum), Fonts::Default);
-		flogNum->setScale(0.3f);
+		flogNum->setScale(0.3f * rowScale);
 
 		float posX = winSize.width / 2 - result_bg->getContentSize().width / 2 + 2;
 
 		if (hero->isKonohaGroup())
 		{
-			avator_small->setPosition(Vec2(posX, result_bg->getPositionY() - result_bg->getContentSize().height / 2 + 152 - (i * 25)));
-			killNum->setPosition(Vec2(posX + 44, avator_small->getPositionY() + avator_small->getContentSize().height / 2));
-			deadNum->setPosition(Vec2(posX + 68, avator_small->getPositionY() + avator_small->getContentSize().height / 2));
-			flogNum->setPosition(Vec2(posX + 94, avator_small->getPositionY() + avator_small->getContentSize().height / 2));
+			avator_small->setPosition(Vec2(posX, result_bg->getPositionY() - result_bg->getContentSize().height / 2 + 177 - ((i + 1) * rowHeight)));
+			killNum->setPosition(Vec2(posX + 44, avator_small->getPositionY() + avator_small->getContentSize().height * rowScale / 2));
+			deadNum->setPosition(Vec2(posX + 68, avator_small->getPositionY() + avator_small->getContentSize().height * rowScale / 2));
+			flogNum->setPosition(Vec2(posX + 94, avator_small->getPositionY() + avator_small->getContentSize().height * rowScale / 2));
 		}
 		else
 		{
-			avator_small->setPosition(Vec2(posX, result_bg->getPositionY() - result_bg->getContentSize().height / 2 + 76 - ((i - 3) * 25)));
-			killNum->setPosition(Vec2(posX + 44, avator_small->getPositionY() + avator_small->getContentSize().height / 2));
-			deadNum->setPosition(Vec2(posX + 68, avator_small->getPositionY() + avator_small->getContentSize().height / 2));
-			flogNum->setPosition(Vec2(posX + 94, avator_small->getPositionY() + avator_small->getContentSize().height / 2));
+			avator_small->setPosition(Vec2(posX, result_bg->getPositionY() - result_bg->getContentSize().height / 2 + 176 - ((i + 1) * rowHeight)));
+			killNum->setPosition(Vec2(posX + 44, avator_small->getPositionY() + avator_small->getContentSize().height * rowScale / 2));
+			deadNum->setPosition(Vec2(posX + 68, avator_small->getPositionY() + avator_small->getContentSize().height * rowScale / 2));
+			flogNum->setPosition(Vec2(posX + 94, avator_small->getPositionY() + avator_small->getContentSize().height * rowScale / 2));
 		}
 
 		if (hero->getGearArray().size() > 0)
@@ -227,7 +224,7 @@ void GameOver::listResult()
 			{
 				auto gearIcon = Sprite::createWithSpriteFrameName(format("gear_{:02d}.png", (int)gear).c_str());
 				gearIcon->setPosition(Vec2(flogNum->getPositionX() + 22 + j * 19, flogNum->getPositionY() - 1));
-				gearIcon->setScale(0.5f);
+				gearIcon->setScale(0.5f * rowScale);
 				addChild(gearIcon, 7);
 				j++;
 			}
@@ -257,17 +254,9 @@ void GameOver::listResult()
 
 	if (Cheats < kMaxCheats)
 	{
-		// Verify that the game total kills is valid
-		if ((akatsukiKill + konohaKill) != getGameLayer()->getTotalKills())
-		{
-			SimpleAudioEngine::sharedEngine()->stopBackgroundMusic(true);
-			Director::sharedDirector()->end();
-			return;
-		}
-
 		uint32_t realKillNum = currPlayer->getKillNum();
 
-		string tempReward = getGameLayer()->_isHardCoreGame ? "FDDD\24" : "ONNN\24";
+		string tempReward = getGameLayer()->_isHardCoreGame ? "FDDD\24" : "ONNN\36";
 		KTools::decode(tempReward);
 
 		uint32_t coins = KTools::readCoinFromSQL();
@@ -310,8 +299,8 @@ void GameOver::listResult()
 		extraLabel->setPosition(Vec2(coinBG->getPositionX() + 68, coinBG->getPositionY() + 3));
 		addChild(extraLabel, 7);
 
-		auto rewardCoin = to_cstr(rewardNum);
-		auto rewardLabel = CCLabelBMFont::create(rewardCoin, Fonts::Yellow);
+		auto rewardCoin = std::to_string(rewardNum);
+		auto rewardLabel = CCLabelBMFont::create(rewardCoin.c_str(), Fonts::Yellow);
 		rewardLabel->setAnchorPoint(Vec2(0.5f, 0));
 		rewardLabel->setPosition(Vec2(coinBG->getPositionX() + 28, coinBG->getPositionY() + 3));
 		rewardLabel->setScale(0.55f);
@@ -374,7 +363,7 @@ void GameOver::listResult()
 		}
 		if (Cheats < kMaxCheats)
 		{
-			resultChar = currPlayer->getName().c_str();
+			resultChar = currPlayer->getName();
 			if (currPlayer->getName() == HeroEnum::SageNaruto)
 				resultChar = HeroEnum::Naruto;
 			else if (currPlayer->getName() == HeroEnum::RikudoNaruto)
@@ -390,7 +379,7 @@ void GameOver::listResult()
 
 			if (_isWin)
 			{
-				int winNum = KTools::readWinNumFromSQL(resultChar);
+				int winNum = KTools::readWinNumFromSQL(resultChar.c_str());
 				if (resultScore >= 140)
 					winNum += 3;
 				else if (resultScore >= 120)
@@ -399,7 +388,7 @@ void GameOver::listResult()
 					winNum += 1;
 
 				auto realWin = std::to_string(winNum);
-				KTools::saveSQLite("CharRecord", "name", resultChar, "column1", realWin, false);
+				KTools::saveSQLite("CharRecord", "name", resultChar.c_str(), "column1", realWin, false);
 
 				if (getGameLayer()->_isRandomChar && resultScore >= 120)
 				{
@@ -440,10 +429,10 @@ void GameOver::listResult()
 					}
 				}
 
-				auto bestTime = KTools::readSQLite("CharRecord", "name", resultChar, "column3");
+				auto bestTime = KTools::readSQLite("CharRecord", "name", resultChar.c_str(), "column3");
 				if (bestTime.empty())
 				{
-					KTools::saveSQLite("CharRecord", "name", resultChar, "column3", tempTime, false);
+					KTools::saveSQLite("CharRecord", "name", resultChar.c_str(), "column3", tempTime, false);
 				}
 				else
 				{
@@ -457,7 +446,7 @@ void GameOver::listResult()
 
 					if (isNewRecord)
 					{
-						KTools::saveSQLite("CharRecord", "name", resultChar, "column3", tempTime, false);
+						KTools::saveSQLite("CharRecord", "name", resultChar.c_str(), "column3", tempTime, false);
 					}
 				}
 			}

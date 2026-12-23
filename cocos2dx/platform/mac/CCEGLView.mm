@@ -69,6 +69,9 @@ void CCEGLView::end(void)
     [[EAGLView sharedEGLView] removeFromSuperview];
     
     delete this;
+
+    // 主菜单里的「退出」会走到这里：程序也要一起退出，否则只剩一个空窗口
+    [NSApp performSelector:@selector(terminate:) withObject:nil afterDelay:0];
 }
 
 void CCEGLView::swapBuffers()
@@ -88,48 +91,36 @@ void CCEGLView::setIMEKeyboardState(bool bOpen)
     }
 }
 
+// 游戏固定按 1280×720 布局，再整体放大到窗口大小并居中，多出来的地方留黑边。
+// 视网膜屏上按真实像素绘制。
+static float pixelZoom(const CCSize &frame, float &offsetX, float &offsetY)
+{
+    EAGLView *view = [EAGLView sharedEGLView];
+    NSSize pixels = view ? [view convertRectToBacking:[view bounds]].size : NSMakeSize(frame.width, frame.height);
+    float zoom = MIN(pixels.width / frame.width, pixels.height / frame.height);
+    offsetX = (pixels.width - frame.width * zoom) / 2;
+    offsetY = (pixels.height - frame.height * zoom) / 2;
+    return zoom;
+}
+
 void CCEGLView::setViewPortInPoints(float x , float y , float w , float h)
 {
-    float frameZoomFactor = [[EAGLView sharedEGLView] frameZoomFactor];
-    float backingScaleFactor = 1.0f;
-    EAGLView *glView = [EAGLView sharedEGLView];
-    if (glView)
-    {
-        NSRect viewRect = [glView bounds];
-        NSRect backingRect = [glView convertRectToBacking:viewRect];
-        if (viewRect.size.width > 0.0f)
-        {
-            backingScaleFactor = backingRect.size.width / viewRect.size.width;
-        }
-    }
-    float viewportScale = frameZoomFactor * backingScaleFactor;
-    
-    glViewport((GLint)(x * m_fScaleX * viewportScale + m_obViewPortRect.origin.x * viewportScale),
-               (GLint)(y * m_fScaleY * viewportScale + m_obViewPortRect.origin.y * viewportScale),
-               (GLsizei)(w * m_fScaleX * viewportScale),
-               (GLsizei)(h * m_fScaleY * viewportScale));
+    float offsetX, offsetY;
+    float zoom = pixelZoom(m_obScreenSize, offsetX, offsetY);
+    glViewport((GLint)lroundf(offsetX + (x * m_fScaleX + m_obViewPortRect.origin.x) * zoom),
+               (GLint)lroundf(offsetY + (y * m_fScaleY + m_obViewPortRect.origin.y) * zoom),
+               (GLsizei)lroundf(w * m_fScaleX * zoom),
+               (GLsizei)lroundf(h * m_fScaleY * zoom));
 }
 
 void CCEGLView::setScissorInPoints(float x , float y , float w , float h)
 {
-    float frameZoomFactor = [[EAGLView sharedEGLView] frameZoomFactor];
-    float backingScaleFactor = 1.0f;
-    EAGLView *glView = [EAGLView sharedEGLView];
-    if (glView)
-    {
-        NSRect viewRect = [glView bounds];
-        NSRect backingRect = [glView convertRectToBacking:viewRect];
-        if (viewRect.size.width > 0.0f)
-        {
-            backingScaleFactor = backingRect.size.width / viewRect.size.width;
-        }
-    }
-    float viewportScale = frameZoomFactor * backingScaleFactor;
-    
-    glScissor((GLint)(x * m_fScaleX * viewportScale + m_obViewPortRect.origin.x * viewportScale),
-              (GLint)(y * m_fScaleY * viewportScale + m_obViewPortRect.origin.y * viewportScale),
-              (GLsizei)(w * m_fScaleX * viewportScale),
-              (GLsizei)(h * m_fScaleY * viewportScale));
+    float offsetX, offsetY;
+    float zoom = pixelZoom(m_obScreenSize, offsetX, offsetY);
+    glScissor((GLint)lroundf(offsetX + (x * m_fScaleX + m_obViewPortRect.origin.x) * zoom),
+              (GLint)lroundf(offsetY + (y * m_fScaleY + m_obViewPortRect.origin.y) * zoom),
+              (GLsizei)lroundf(w * m_fScaleX * zoom),
+              (GLsizei)lroundf(h * m_fScaleY * zoom));
 }
 
 void CCEGLView::setMultiTouchMask(bool mask)

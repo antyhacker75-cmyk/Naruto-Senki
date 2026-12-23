@@ -42,6 +42,12 @@
 #import <Foundation/Foundation.h>
 #import <AppKit/NSSound.h>
 
+// macOS 自带同名的类，改名避免运行时冲突
+#define AVAudioPlayer CDXAudioPlayer
+#define AVAudioPlayerDelegate CDXAudioPlayerDelegate
+#define AVAudioSession CDXAudioSession
+#define AVAudioSessionDelegate CDXAudioSessionDelegate
+
 #import <CoreAudio/CoreAudioTypes.h>
 
 #ifdef __cplusplus
@@ -63,6 +69,8 @@ extern OSStatus AudioSessionGetProperty(UInt32 inID, UInt32 *ioDataSize, void *o
 
 /* This class is available with iPhone 2.2 or later */
 @interface AVAudioPlayer : NSObject <NSSoundDelegate> {
+	BOOL _decoded;
+	BOOL _paused;
 	
 	// properties
 	id<AVAudioPlayerDelegate> delegate;

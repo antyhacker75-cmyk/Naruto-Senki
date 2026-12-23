@@ -220,12 +220,26 @@ static NSFileManager* s_fileManager = [NSFileManager defaultManager];
 
 std::string CCFileUtilsMac::getWritablePath()
 {
-    // save to document folder
-    NSArray *paths = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES);
-    NSString *documentsDirectory = [paths objectAtIndex:0];
-    std::string strRet = [documentsDirectory UTF8String];
-    strRet.append("/");
-    return strRet;
+    // 存档放在「应用程序支持」里。以前放在缓存文件夹，系统清理空间时会被删掉
+    static std::string path;
+    if (path.empty())
+    {
+        NSFileManager *files = [NSFileManager defaultManager];
+        NSString *support = [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES) objectAtIndex:0];
+        NSString *folder = [support stringByAppendingPathComponent:[[NSBundle mainBundle] bundleIdentifier]];
+        [files createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil];
+
+        // 第一次运行时把旧存档复制过来，旧文件保持不动
+        NSString *caches = [NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES) objectAtIndex:0];
+        NSString *oldSave = [caches stringByAppendingPathComponent:@"sql.db"];
+        NSString *newSave = [folder stringByAppendingPathComponent:@"sql.db"];
+        if ([files fileExistsAtPath:oldSave] && ![files fileExistsAtPath:newSave])
+            [files copyItemAtPath:oldSave toPath:newSave error:nil];
+
+        path = [folder UTF8String];
+        path.append("/");
+    }
+    return path;
 }
 
 bool CCFileUtilsMac::isFileExist(const std::string& strFilePath)

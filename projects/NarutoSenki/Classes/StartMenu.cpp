@@ -63,8 +63,8 @@ MenuButtonType MenuButton::getBtnType()
 
 bool MenuButton::ccTouchBegan(Touch *touch, Event *event)
 {
-	// touch area
-	if (!containsTouchLocation(touch))
+	// 转到后面的按钮看不见，不能挡住前面按钮的点击
+	if (_isBottom || !containsTouchLocation(touch))
 		return false;
 
 	// click();

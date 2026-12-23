@@ -8,7 +8,10 @@ class Kiba : public Hero
 	{
 		Hero::setID(name, role, group);
 
-		getGameLayer()->onHUDInitialized(BIND(Kiba::tryLockSkillButton));
+		if (getGameLayer()->isHUDInit())
+			tryLockSkillButton();
+		else
+			getGameLayer()->onHUDInitialized(BIND(Kiba::tryLockSkillButton));
 	}
 
 	void perform() override
@@ -238,7 +241,7 @@ class Kiba : public Hero
 	}
 
 private:
-	void tryLockSkillButton()
+	void tryLockSkillButton() override
 	{
 		if (isPlayer())
 		{

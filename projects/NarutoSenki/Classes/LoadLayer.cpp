@@ -320,7 +320,12 @@ void LoadLayer::setLoadingAnimation(const char *player, int index)
 
 void LoadLayer::playBGM(float dt)
 {
+	if (!UserDefault::sharedUserDefault()->getBoolForKey("isBGM"))
+		return;
 	SimpleAudioEngine::sharedEngine()->playBackgroundMusic(LOADING_MUSIC, false);
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
+	GameLayer::holdMusicWhileInactive();
+#endif
 }
 
 void LoadLayer::preloadAudio()

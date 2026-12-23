@@ -21,8 +21,8 @@ class StartMenu;
 class MenuButton : public Sprite, public CCTouchDelegate
 {
 public:
-	bool _isTop;
-	bool _isBottom;
+	bool _isTop = false;
+	bool _isBottom = false;
 	float prePosY;
 	MenuButtonType _type;
 	PROP(StartMenu *, _startMenu, Delegate);

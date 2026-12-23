@@ -171,7 +171,7 @@ class Ino : public Hero
 
 		for (auto hero : getGameLayer()->_CharacterArray)
 		{
-			if (hero->_isControlled)
+			if (hero->_isControlled && hero->getController() == this)
 			{
 				hero->_isControlled = false;
 				if (hero->isPlayer())
@@ -182,14 +182,7 @@ class Ino : public Hero
 				}
 				if (isPlayer())
 				{
-					// auto controlledHero = getGameLayer()->currentPlayer;
-					// controlledHero->_isAI = true;
-					// controlledHero->doAI();
-					// _isControlled = false;
-
-					// getGameLayer()->currentPlayer = this;
-					getGameLayer()->controlChar = nullptr;
-					// getGameLayer()->getHudLayer()->updateSkillButtons();
+					returnControl(hero);
 				}
 				if (_state != State::DEAD)
 				{
@@ -210,7 +203,7 @@ class Ino : public Hero
 
 		for (auto hero : getGameLayer()->_CharacterArray)
 		{
-			if (hero->_isControlled)
+			if (hero->_isControlled && hero->getController() == this)
 			{
 				hero->_isControlled = false;
 				hero->changeGroup();
@@ -222,12 +215,33 @@ class Ino : public Hero
 				}
 				if (isPlayer())
 				{
-					getGameLayer()->controlChar = nullptr;
+					returnControl(hero);
 				}
 				hero->setController(nullptr);
 			}
 		}
 
 		_isArmored = false;
+	}
+
+private:
+	/// 控制结束：玩家换回井野，被控制的角色重新交给电脑
+	void returnControl(Hero *hero)
+	{
+		auto layer = getGameLayer();
+		layer->controlChar = nullptr;
+		if (layer->currentPlayer == this)
+			return;
+		if (hero->getState() != State::DEAD)
+		{
+			hero->idle();
+			hero->doAI();
+		}
+		else
+		{
+			hero->_isAI = true;
+		}
+		layer->currentPlayer = this;
+		layer->getHudLayer()->updateSkillButtons();
 	}
 };

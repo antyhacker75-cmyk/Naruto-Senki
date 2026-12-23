@@ -10,7 +10,10 @@ class Kankuro : public Hero
 	{
 		Hero::setID(name, role, group);
 
-		getGameLayer()->onHUDInitialized(BIND(Kankuro::tryLockSkillButton));
+		if (getGameLayer()->isHUDInit())
+			tryLockSkillButton();
+		else
+			getGameLayer()->onHUDInitialized(BIND(Kankuro::tryLockSkillButton));
 	}
 
 	void perform() override
@@ -200,7 +203,7 @@ class Kankuro : public Hero
 	}
 
 private:
-	void tryLockSkillButton()
+	void tryLockSkillButton() override
 	{
 		if (isPlayer())
 		{

@@ -34,7 +34,7 @@ class Karin : public Hero
 					attack(OUGIS2);
 					return;
 				}
-				else if (getHpPercent() < 0.9 && _isCanOugis1 && !_isControlled && !_buffStartTime && !_isHealing)
+				else if (getHpPercent() < 0.9 && _isCanOugis1 && !_isControlled && !_healBuffTime && !_isHealing)
 				{
 					changeSide(sp);
 					attack(OUGIS1);

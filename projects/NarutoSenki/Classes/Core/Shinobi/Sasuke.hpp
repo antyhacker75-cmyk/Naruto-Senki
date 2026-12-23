@@ -177,7 +177,7 @@ class Sasuke : public Hero
 					hero->getState() != State::DEAD)
 				{
 					float distanceX = (hero->getPosition() - getPosition()).x;
-					if (distanceX < kAttackRange)
+					if (abs(distanceX) < kAttackRange)
 					{
 						if (!hero->_isVisable)
 						{
@@ -272,7 +272,7 @@ class Sasuke : public Hero
 	{
 		if (_isTaunt)
 		{
-			unschedule(schedule_selector(Sasuke::resumeAction_Sasuke));
+			unschedule(schedule_selector(CharacterBase::resumeAction));
 			_isTaunt = false;
 			setHurtAction(createAnimation(hurtArray, 10, false, true));
 			_skillChangeBuffValue = 0;
@@ -430,7 +430,7 @@ class Sasuke : public Hero
 					hero->getState() != State::DEAD)
 				{
 					float distanceX = (hero->getPosition() - getPosition()).x;
-					if (distanceX < kAttackRange)
+					if (abs(distanceX) < kAttackRange)
 					{
 						if (!hero->_isVisable)
 						{
@@ -529,14 +529,14 @@ class Sasuke : public Hero
 	{
 		if (_isTaunt)
 		{
-			unschedule(schedule_selector(Sasuke::resumeAction_SasukeImmortal));
+			unschedule(schedule_selector(CharacterBase::resumeAction));
 			_isTaunt = false;
 			setHurtAction(createAnimation(hurtArray, 10, false, true));
 			_skillChangeBuffValue = 0;
 		}
 		else if (_skillChangeBuffValue && _skillChangeBuffValue == 18)
 		{
-			unschedule(schedule_selector(Sasuke::resumeAction_SasukeImmortal));
+			unschedule(schedule_selector(CharacterBase::resumeAction));
 
 			setIdleAction(createAnimation(idleArray, 5, true, false));
 			setWalkAction(createAnimation(walkArray, 10, true, false));

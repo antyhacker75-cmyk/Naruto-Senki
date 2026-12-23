@@ -116,6 +116,8 @@ static EAGLView *view;
 			[glContext makeCurrentContext];
 		}
 
+		[self setWantsBestResolutionOpenGLSurface:YES];
+
 		// event delegate
 		eventDelegate_ = [CCEventDispatcher sharedDispatcher];
 	}
@@ -146,6 +148,7 @@ static EAGLView *view;
 	view = self;
     
     [super initWithFrame:frameRect pixelFormat:format];
+    [self setWantsBestResolutionOpenGLSurface:YES];
 
     // See note in initWithFrame:shareContext: -- the GL context must be current
     // before any cocos2d-x GL initialization runs.
@@ -213,28 +216,31 @@ static EAGLView *view;
     [[self window] setFrame:NSMakeRect(originX, originY, newWindowWidth, newWindowHeight) display:true];
 }
 
+- (void) redraw
+{
+	// 窗口大小或屏幕变化后，立刻按新尺寸画一帧，避免拖动时画面拉伸
+	[self lockOpenGLContext];
+	[[self openGLContext] update];
+
+	cocos2d::CCDirector *director = cocos2d::CCDirector::sharedDirector();
+	director->setViewport();
+	director->drawScene();
+	[[self openGLContext] flushBuffer];
+
+	[self unlockOpenGLContext];
+}
+
 - (void) reshape
 {
-	// We draw on a secondary thread through the display link
-	// When resizing the view, -reshape is called automatically on the main thread
-	// Add a mutex around to avoid the threads accessing the context simultaneously when resizing
+	[super reshape];
+	[self redraw];
+}
 
-	[self lockOpenGLContext];
-	
-//	NSRect rect = [self bounds];
-	
-	cocos2d::CCDirector *director = cocos2d::CCDirector::sharedDirector();
-//	CGSize size = NSSizeToCGSize(rect.size);
-//	cocos2d::CCSize ccsize = cocos2d::CCSizeMake(size.width, size.height);
-	//director->reshapeProjection(ccsize);
-	
-	// avoid flicker
-	director->drawScene();
-//	[self setNeedsDisplay:YES];
-	
-	[self unlockOpenGLContext];
-    
-    [super reshape];
+- (void) viewDidChangeBackingProperties
+{
+	// 在视网膜屏和普通屏之间移动时触发
+	[super viewDidChangeBackingProperties];
+	[self redraw];
 }
 
 -(void) lockOpenGLContext
@@ -377,24 +383,31 @@ id obj = eventDelegate_;																		\
 
 #pragma mark EAGLView - Mouse events
 
+// 把鼠标位置换算成 1280×720 画面里的坐标（左上角为原点），与 CCEGLView 的缩放方式对应
+- (NSPoint)gamePoint:(NSEvent *)theEvent
+{
+	NSPoint local = [self convertPoint:[theEvent locationInWindow] fromView:nil];
+	NSSize size = [self bounds].size;
+	cocos2d::CCSize frame = cocos2d::CCEGLView::sharedOpenGLView()->getFrameSize();
+	CGFloat zoom = MIN(size.width / frame.width, size.height / frame.height);
+	return NSMakePoint((local.x - (size.width - frame.width * zoom) / 2) / zoom,
+					   (size.height - local.y - (size.height - frame.height * zoom) / 2) / zoom);
+}
+
 - (void)mouseDown:(NSEvent *)theEvent
 {
     DISPATCH_EVENT_TO_IMGUI(theEvent);
     
     mousePressed = true;
-	NSPoint event_location = [theEvent locationInWindow];
-	NSPoint local_point = [self convertPoint:event_location fromView:nil];
-	
-	float x = local_point.x;
-	float y = [self getHeight] - local_point.y;
+	NSPoint point = [self gamePoint:theEvent];
 	
     int ids[1] = {0};
     float xs[1] = {0.0f};
     float ys[1] = {0.0f};
     
 	ids[0] = [theEvent eventNumber];
-	xs[0] = x / frameZoomFactor_;
-	ys[0] = y / frameZoomFactor_;
+	xs[0] = point.x;
+	ys[0] = point.y;
 
 	cocos2d::CCDirector::sharedDirector()->getOpenGLView()->handleTouchesBegin(1, ids, xs, ys);
 }
@@ -413,19 +426,15 @@ id obj = eventDelegate_;																		\
     DISPATCH_EVENT_TO_IMGUI(theEvent);
     
     if (!mousePressed) return;
-	NSPoint event_location = [theEvent locationInWindow];
-	NSPoint local_point = [self convertPoint:event_location fromView:nil];
-	
-	float x = local_point.x;
-	float y = [self getHeight] - local_point.y;
+	NSPoint point = [self gamePoint:theEvent];
 
     int ids[1] = {0};
     float xs[1] = {0.0f};
     float ys[1] = {0.0f};
     
 	ids[0] = [theEvent eventNumber];
-	xs[0] = x / frameZoomFactor_;
-	ys[0] = y / frameZoomFactor_;
+	xs[0] = point.x;
+	ys[0] = point.y;
 
 	cocos2d::CCDirector::sharedDirector()->getOpenGLView()->handleTouchesMove(1, ids, xs, ys);
 }
@@ -436,19 +445,15 @@ id obj = eventDelegate_;																		\
     
     if (mousePressed == false) return ;
     mousePressed = false;
-	NSPoint event_location = [theEvent locationInWindow];
-	NSPoint local_point = [self convertPoint:event_location fromView:nil];
-	
-	float x = local_point.x;
-	float y = [self getHeight] - local_point.y;
+	NSPoint point = [self gamePoint:theEvent];
 
     int ids[1] = {0};
     float xs[1] = {0.0f};
     float ys[1] = {0.0f};
     
 	ids[0] = [theEvent eventNumber];
-	xs[0] = x / frameZoomFactor_;
-	ys[0] = y / frameZoomFactor_;
+	xs[0] = point.x;
+	ys[0] = point.y;
 
 	cocos2d::CCDirector::sharedDirector()->getOpenGLView()->handleTouchesEnd(1, ids, xs, ys);
 }
@@ -569,8 +574,7 @@ id obj = eventDelegate_;																		\
         ImGui_ImplOSX_HandleEvent(theEvent, self);
     #endif // #if CC_USE_IMGUI > 0
     
-	// pass the event along to the next responder (like your NSWindow subclass)
-	[super keyDown:theEvent];
+	// 不再往上传，否则系统会当作无人处理的按键而发出提示音
 }
 
 - (void)keyUp:(NSEvent *)theEvent
@@ -581,8 +585,6 @@ id obj = eventDelegate_;																		\
         ImGui_ImplOSX_HandleEvent(theEvent, self);
     #endif // #if CC_USE_IMGUI > 0
     
-	// pass the event along to the next responder (like your NSWindow subclass)
-	[super keyUp:theEvent];
 }
 
 - (void)flagsChanged:(NSEvent *)theEvent

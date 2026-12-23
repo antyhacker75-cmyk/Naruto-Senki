@@ -27,6 +27,46 @@
 #elif defined(__MAC_OS_X_VERSION_MAX_ALLOWED)
 
 #import "CDXMacOSXSupport.h"
+#import <AudioToolbox/AudioToolbox.h>
+
+/// 把整段声音解码成 WAV。系统的播放器播不了较短的 ogg（选人音乐、载入音乐），解码后就可以。
+static NSData *CDXDecodeToWav(NSURL *url) {
+	ExtAudioFileRef file = NULL;
+	if (!url || ExtAudioFileOpenURL((CFURLRef)url, &file) != noErr) return nil;
+
+	AudioStreamBasicDescription source = {}, pcm = {};
+	UInt32 size = sizeof(source);
+	ExtAudioFileGetProperty(file, kExtAudioFileProperty_FileDataFormat, &size, &source);
+	pcm.mSampleRate = source.mSampleRate;
+	pcm.mFormatID = kAudioFormatLinearPCM;
+	pcm.mFormatFlags = kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked;
+	pcm.mChannelsPerFrame = source.mChannelsPerFrame > 1 ? 2 : 1;
+	pcm.mBitsPerChannel = 16;
+	pcm.mFramesPerPacket = 1;
+	pcm.mBytesPerFrame = pcm.mBytesPerPacket = pcm.mChannelsPerFrame * 2;
+
+	NSMutableData *wav = [NSMutableData dataWithLength:44];
+	if (ExtAudioFileSetProperty(file, kExtAudioFileProperty_ClientDataFormat, sizeof(pcm), &pcm) == noErr) {
+		char block[32768];
+		while (true) {
+			UInt32 frames = sizeof(block) / pcm.mBytesPerFrame;
+			AudioBufferList list = {1, {{pcm.mChannelsPerFrame, sizeof(block), block}}};
+			if (ExtAudioFileRead(file, &frames, &list) != noErr || frames == 0) break;
+			[wav appendBytes:block length:frames * pcm.mBytesPerFrame];
+		}
+	}
+	ExtAudioFileDispose(file);
+	if (wav.length <= 44) return nil;
+
+	struct {
+		char riff[4]; UInt32 riffSize; char wave[4]; char fmt[4]; UInt32 fmtSize; UInt16 format, channels;
+		UInt32 sampleRate, byteRate; UInt16 blockAlign, bits; char data[4]; UInt32 dataSize;
+	} header = {{'R','I','F','F'}, (UInt32)wav.length - 8, {'W','A','V','E'}, {'f','m','t',' '}, 16, 1, (UInt16)pcm.mChannelsPerFrame,
+		(UInt32)pcm.mSampleRate, (UInt32)pcm.mSampleRate * pcm.mBytesPerFrame, (UInt16)pcm.mBytesPerFrame, 16, {'d','a','t','a'}, (UInt32)wav.length - 44};
+	static_assert(sizeof(header) == 44, "WAV 文件头必须是 44 字节");
+	[wav replaceBytesInRange:NSMakeRange(0, 44) withBytes:&header];
+	return wav;
+}
 #import "SimpleAudioEngine.h"
 #import "CocosDenshion.h"
 
@@ -52,6 +92,7 @@ OSStatus AudioSessionGetProperty(UInt32 inID, UInt32 *ioDataSize, void *outData)
 
 - (id)initWithContentsOfURL:(NSURL *)theUrl error:(NSError **)outError {
 	if ((self = [super init])) {
+		url = [theUrl retain];
 		_player = [[NSSound alloc] initWithContentsOfURL:theUrl byReference:YES];
 		if (_player != nil) {
 			_player.delegate = self;
@@ -74,7 +115,9 @@ OSStatus AudioSessionGetProperty(UInt32 inID, UInt32 *ioDataSize, void *outData)
 
 
 -(void) dealloc {
+	_player.delegate = nil;
 	[_player release];
+	[url release];
 	[super dealloc];
 }	
 
@@ -86,24 +129,41 @@ OSStatus AudioSessionGetProperty(UInt32 inID, UInt32 *ioDataSize, void *outData)
 
 - (BOOL)play {
 	BOOL result;
+	_paused = NO;
 	result = [_player play];
 	if (!result) {
 		//May be paused, try resuming instead 
-		result = [_player resume];
+		result = [_player resume] || [_player isPlaying];
 	}	
+	if (!result && !_decoded) {
+		_decoded = YES;
+		NSData *wav = CDXDecodeToWav(url);
+		NSSound *sound = wav ? [[NSSound alloc] initWithData:wav] : nil;
+		if (sound) {
+			sound.delegate = self;
+			sound.volume = _player.volume;
+			sound.loops = _player.loops;
+			_player.delegate = nil;
+			[_player release];
+			_player = sound;
+			result = [_player play];
+		}
+	}
 	return result;
 }	
 
 -(void) pause {
-	[_player pause];
+	if ([_player pause])
+		_paused = YES;
 }	
 
 -(void) stop {
+	_paused = NO;
 	[_player stop];
 }	
 
 -(BOOL) isPlaying {
-	return [_player isPlaying];
+	return !_paused && [_player isPlaying]; // NSSound 暂停时也说自己在播放
 }	
 
 -(void) setVolume:(float) vol {

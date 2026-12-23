@@ -16,7 +16,7 @@ bool KTools::readXMLToArray(const string &filePath, CCArray *&array)
 	}
 	tinyxml2::XMLDocument doc;
 	auto err = doc.Parse(data, nSize);
-	delete data;
+	delete[] data;
 	if (err)
 	{
 		CCMessageBox(format("XML Error: {}", tinyxml2::XMLDocument::ErrorIDToName(err)).c_str(), "Parse XML Error");
@@ -162,7 +162,7 @@ void KTools::initTableInDB()
 		}
 	}
 
-	bool isExisted_;
+	bool isExisted_ = false;
 
 	sql = "select count(*) from  CharRecord";
 	sqlite3_exec(pDB, sql.c_str(), isExisted, &isExisted_, &errorMsg);
@@ -231,6 +231,8 @@ void KTools::initColumeInDB()
 		sql = format("update GameRecord set coin='{}'", coin);
 		sqlite3_exec(pDB, sql.c_str(), nullptr, nullptr, &errorMsg);
 	}
+	sqlite3_free_table(result2);
+	sqlite3_close(pDB);
 }
 
 void KTools::prepareFileOGG(const string &listName, bool unload /* =false */)
@@ -251,25 +253,31 @@ void KTools::prepareFileOGG(const string &listName, bool unload /* =false */)
 	unsigned long nSize;
 	const char *pXmlBuffer = (const char *)FileUtils::sharedFileUtils()->getFileData(md5Path.c_str(), "r", &nSize);
 	tinyxml2::XMLDocument doc;
-	doc.Parse(pXmlBuffer);
-	delete pXmlBuffer;
+	if (!pXmlBuffer)
+		return;
+	doc.Parse(pXmlBuffer, nSize);
+	delete[] pXmlBuffer;
 
 	auto rootEle = doc.RootElement();
+	if (!rootEle)
+		return;
 	auto fileEle = rootEle->FirstChildElement();
 
 	while (fileEle)
 	{
 		auto pathSrc = fileEle->FirstAttribute()->Value();
-		auto soundPath = fileEle->GetText();
-		if (pathSrc == listName)
+		if (pathSrc == listName && fileEle->GetText())
 		{
+			// 列表里写的是 Windows 的反斜杠路径
+			string soundPath = fileEle->GetText();
+			std::replace(soundPath.begin(), soundPath.end(), '\\', '/');
 			if (!unload)
 			{
-				SimpleAudioEngine::sharedEngine()->preloadEffect(soundPath);
+				SimpleAudioEngine::sharedEngine()->preloadEffect(soundPath.c_str());
 			}
 			else if (unload)
 			{
-				SimpleAudioEngine::sharedEngine()->unloadEffect(soundPath);
+				SimpleAudioEngine::sharedEngine()->unloadEffect(soundPath.c_str());
 			}
 		}
 
@@ -308,14 +316,15 @@ bool KTools::saveToSQLite(const char *table /* ="GameRecord"*/, const char *colu
 
 		if (errorMsg != nullptr)
 		{
+			sqlite3_free(errorMsg);
 			sqlite3_close(pDB);
 			return false;
 		}
 
+		sqlite3_close(pDB);
 		return true;
 	}
 
-	sqlite3_close(pDB);
 	return false;
 }
 
@@ -447,6 +456,7 @@ void KTools::saveSQLite(const char *table, const char *relatedColumn, const char
 				sql = format("update GameRecord set coin='{}'", coin);
 				sqlite3_exec(pDB, sql.c_str(), nullptr, nullptr, &errorMsg);
 			}
+			sqlite3_free_table(result2);
 		}
 
 		sqlite3_free_table(result);
@@ -458,8 +468,8 @@ void KTools::saveSQLite(const char *table, const char *relatedColumn, const char
 
 int KTools::readWinNumFromSQL(const char *heroName)
 {
-	auto winNum = readSQLite("CharRecord", "name", heroName, "column1").c_str();
-	return to_int(winNum);
+	auto winNum = readSQLite("CharRecord", "name", heroName, "column1");
+	return to_int(winNum.c_str());
 }
 
 int KTools::readCoinFromSQL()
@@ -468,10 +478,9 @@ int KTools::readCoinFromSQL()
 	return to_int(coins.c_str());
 }
 
-const char *KTools::readRecordTimeFromSQL(const char *heroName)
+string KTools::readRecordTimeFromSQL(const char *heroName)
 {
-	auto recordTime = readSQLite("CharRecord", "name", heroName, "column3").c_str();
-	return recordTime;
+	return readSQLite("CharRecord", "name", heroName, "column3");
 }
 
 string KTools::encodeData(string data)

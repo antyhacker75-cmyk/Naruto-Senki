@@ -118,6 +118,8 @@ static CVReturn MyDisplayLinkCallback(CVDisplayLinkRef displayLink, const CVTime
 	EAGLView *openGLView = [EAGLView sharedEGLView];
 	[openGLView lockOpenGLContext];
     
+	// 全屏切换后系统会自己把视口改成整个屏幕，画面会被拉伸，所以每帧都重设
+	cocos2d::CCDirector::sharedDirector()->setViewport();
 	// run the main cocos2d loop
 	cocos2d::CCDirector::sharedDirector()->mainLoop();
     

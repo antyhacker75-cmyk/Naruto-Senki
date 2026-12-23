@@ -152,7 +152,7 @@ public:
     static CCSequence* createWithTwoActions(CCFiniteTimeAction *pActionOne, CCFiniteTimeAction *pActionTwo);
 
 protected:
-    CCFiniteTimeAction *m_pActions[2];
+    CCFiniteTimeAction *m_pActions[2] = {};
     float m_split;
     int m_last;
 };

@@ -61,28 +61,26 @@ Open `cocos2d-win32.sln` in Visual Studio 2022, or run `build.bat`.
 
 ### macOS
 
-Requires Xcode and Python 3. From the repository root:
+The macOS build targets Apple silicon and macOS 13.3 or later. With Xcode installed,
+run the following from the repository root:
 
-1. Clone [LuaJIT](https://github.com/LuaJIT/LuaJIT) into
-   `scripting/lua/luajit/LuaJIT`, then build it:
-   ```bash
-   cd scripting/lua/luajit && ./build_mac_luajit.sh && cd -
-   ```
-2. Patch the Xcode project:
-   ```bash
-   python3 tools/patch_mac_xcode.py
-   ```
-3. Open `projects/NarutoSenki/proj.mac/hello.xcodeproj`. Add
-   `projects/NarutoSenki/Resources` and `projects/NarutoSenki/lua` to the app
-   target as **folder references** (blue folders) so they're copied into the app.
-4. Build:
-   ```bash
-   xcodebuild -project projects/NarutoSenki/proj.mac/hello.xcodeproj -scheme hello -configuration Debug
-   ```
+```bash
+git clone https://github.com/LuaJIT/LuaJIT.git scripting/lua/luajit/LuaJIT
+git -C scripting/lua/luajit/LuaJIT checkout --detach b82d612fe6d4d9901e63cb9fb9d7ddd201b03180
+./scripting/lua/luajit/build_mac_luajit.sh
+./build-mac.sh
+```
 
-If Xcode reports missing `external/imgui` or `external/chipmunk` files, run
-`python3 tools/strip_imgui_from_cocos2dx_mac_xcode.py` or
-`python3 tools/strip_chipmunk_from_hello_mac_xcode.py` once.
+Open `dist/火影战绩.app` in Finder. The build includes the game assets and Lua scripts
+in the app bundle. See the [macOS player guide (Chinese)](使用说明.md) for controls
+and troubleshooting.
+
+To build with AddressSanitizer and run the gameplay smoke test (Python 3 required):
+
+```bash
+./build-mac.sh asan
+./test-mac.py "$(mktemp -d)" --seconds 125 --input keys 0:Kankuro,7:Kankuro
+```
 
 ### iOS
 

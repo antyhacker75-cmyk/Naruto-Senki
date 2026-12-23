@@ -100,6 +100,9 @@ public:
 	const int kDefaultMap = 1;
 	const Group kDefaultGroup = Group::Konoha;
 
+	// 没有它，退出游戏销毁各模式时会崩溃
+	virtual ~IGameModeHandler() = default;
+
 	virtual void init() = 0;
 
 	virtual void onInitHeros() = 0;

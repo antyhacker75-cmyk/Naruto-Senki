@@ -34,7 +34,7 @@ CharacterBase::CharacterBase()
 	battleCondiction = 0;
 	hearts = 0;
 	isHurtingTower = false;
-	damageEffectCount = 0;
+	damageEffectCount = std::make_shared<uint32_t>(0);
 
 	_isSuicide = false;
 
@@ -111,8 +111,8 @@ CharacterBase::CharacterBase()
 	_speedItemEffect = nullptr;
 	_dehealBuffEffect = nullptr;
 
-	_buffStartTime = 0;
-	_debuffStartTime = 0;
+	_healBuffTime = 0;
+	_dehealBuffTime = 0;
 	_heartEffect = nullptr;
 
 	_shadow = nullptr;
@@ -148,6 +148,16 @@ CharacterBase::CharacterBase()
 
 void CharacterBase::setID(const string &name, Role role, Group group)
 {
+}
+
+void CharacterBase::removeFromParentAndCleanup(bool cleanup)
+{
+	if (getParent() && getGameLayer())
+	{
+		CCNotificationCenter::sharedNotificationCenter()->removeAllObservers(this);
+		getGameLayer()->keepRemovedUnit(this);
+	}
+	Sprite::removeFromParentAndCleanup(cleanup);
 }
 
 void CharacterBase::setHPbar()
@@ -315,6 +325,14 @@ void CharacterBase::update(float dt)
 				}
 			}
 		}
+	}
+
+	// 冲刺和击退只在起步时检查边界，末段会冲出地图两端，人就看不见了
+	if (isPlayerOrCom())
+	{
+		float mapWidth = getGameLayer()->currentMap->getMapSize().width * getGameLayer()->currentMap->getTileSize().width;
+		if (getPositionX() < 0 || getPositionX() > mapWidth)
+			setPositionX(MIN(mapWidth, MAX(0, getPositionX())));
 	}
 
 	if (_state == State::WALK)
@@ -637,7 +655,7 @@ void CharacterBase::acceptAttack(Ref *object)
 							if (attacker->getName() == HeroEnum::Kakuzu && _sticker)
 							{
 								CharacterBase *stHero = _sticker;
-								if (stHero->getName() == HeroEnum::Kakuzu && stHero->hearts <= 4)
+								if (stHero->getName() == HeroEnum::Kakuzu && attacker->hearts <= 4) // 看拿到心脏的人，最多 5 颗
 								{
 									attacker->hearts += 1;
 
@@ -668,7 +686,7 @@ void CharacterBase::acceptAttack(Ref *object)
 							else if (attacker->getName() == HeroEnum::Nagato && _sticker)
 							{
 								CharacterBase *stHero = _sticker;
-								if (stHero->getName() == HeroEnum::Nagato && stHero->hearts <= 2)
+								if (stHero->getName() == HeroEnum::Nagato && attacker->hearts <= 2)
 									attacker->hearts += 1;
 							}
 
@@ -987,7 +1005,10 @@ FiniteTimeAction *CharacterBase::createAnimation(CCArray *ationArray, uint8_t fp
 			if (key == "f")
 			{
 				auto frame = getSpriteFrame(keyValue);
-				spriteFrames.pushBack(frame);
+				if (frame)
+					spriteFrames.pushBack(frame);
+				else
+					CCLOGERROR("[Animation] %s: missing frame %s", getName().c_str(), keyValue.c_str());
 			}
 			else
 			{
@@ -1119,9 +1140,12 @@ FiniteTimeAction *CharacterBase::createAnimation(CCArray *ationArray, uint8_t fp
 				}
 				else if (key == "setShadow")
 				{
-					auto frame = spriteFrames.at(spriteFrames.size() - 1);
-					auto call = CallFunc::create(std::bind(&CharacterBase::setShadow, this, frame));
-					list.pushBack(call);
+					if (!spriteFrames.empty())
+					{
+						auto frame = spriteFrames.at(spriteFrames.size() - 1);
+						auto call = CallFunc::create(std::bind(&CharacterBase::setShadow, this, frame));
+						list.pushBack(call);
+					}
 				}
 				else if (key == "setTransform")
 				{
@@ -1155,6 +1179,9 @@ FiniteTimeAction *CharacterBase::createAnimation(CCArray *ationArray, uint8_t fp
 		tempAction = Animate::create(tempAnimation);
 		list.pushBack(tempAction);
 	}
+
+	if (list.empty()) // 图片全部缺失时用空动作代替
+		list.pushBack(DelayTime::create(1.0f / fps));
 
 	if (isLoop)
 	{
@@ -1347,6 +1374,10 @@ void CharacterBase::setDamage(CharacterBase *attacker, const string &effectType,
 	Debug::PrintDamgeInfo(this, attacker, currentAttacker, attackValue, realValue, effectType);
 #endif
 	setHPValue(getHP() <= realValue ? 0 : getHP() - realValue);
+
+	// 守护者会优先反击正在打塔的敌人
+	if (_hpBar && getGameLayer()->_isHardCoreGame && getGameLayer()->_hasSpawnedGuardian)
+		attacker->isHurtingTower = getName() == getGameLayer()->getGuardianGroup();
 
 	if (isClone() && _master && !_master->_isControlled)
 	{
@@ -1545,7 +1576,7 @@ void CharacterBase::setDamgeEffect(const string &type)
 {
 	if (isPlayer() || abs((getPosition() - getGameLayer()->currentPlayer->getPosition()).x) < winSize.width / 2)
 	{
-		if (damageEffectCount < 2)
+		if (*damageEffectCount < 2)
 		{
 			if (isNotFlog())
 			{
@@ -1558,7 +1589,7 @@ void CharacterBase::setDamgeEffect(const string &type)
 				getGameLayer()->damageEffectBatch->addChild(ef);
 			}
 
-			damageEffectCount++;
+			++*damageEffectCount;
 		}
 	}
 }
@@ -1684,13 +1715,7 @@ bool CharacterBase::setGear(GearType type)
 
 			if (isPlayer())
 			{
-				getGameLayer()->getHudLayer()->skill1Button->setCD(_sAttackCD1 * 1000);
-				getGameLayer()->getHudLayer()->skill2Button->setCD(_sAttackCD2 * 1000);
-				getGameLayer()->getHudLayer()->skill3Button->setCD(_sAttackCD3 * 1000);
-
-				getGameLayer()->getHudLayer()->skill1Button->_isColdChanged = true;
-				getGameLayer()->getHudLayer()->skill2Button->_isColdChanged = true;
-				getGameLayer()->getHudLayer()->skill3Button->_isColdChanged = true;
+				updateSkillButtonCD();
 			}
 			break;
 		case GearType::Gear06:
@@ -1698,8 +1723,11 @@ bool CharacterBase::setGear(GearType type)
 			break;
 		case GearType::Gear07:
 			gearRecoverValue = 3000;
-			getGameLayer()->getHudLayer()->item1Button->setCD(3000);
-			getGameLayer()->getHudLayer()->item1Button->_isColdChanged = true;
+			if (isPlayer())
+			{
+				getGameLayer()->getHudLayer()->item1Button->setCD(3000);
+				getGameLayer()->getHudLayer()->item1Button->_isColdChanged = true;
+			}
 			break;
 		case GearType::Gear08:
 			setMaxHPValue(getMaxHP() + 6000);
@@ -1907,19 +1935,13 @@ void CharacterBase::setRestore2(float dt)
 	}
 }
 
-void CharacterBase::disableEffect()
+void CharacterBase::disableEffect(Effect *effect)
 {
-	if (_healItemEffect)
-	{
-		_healItemEffect->removeFromParent();
+	// The effect removes itself, only the pointer has to be cleared here
+	if (_healItemEffect == effect)
 		_healItemEffect = nullptr;
-	}
-
-	if (_speedItemEffect)
-	{
-		_speedItemEffect->removeFromParent();
+	if (_speedItemEffect == effect)
 		_speedItemEffect = nullptr;
-	}
 }
 
 void CharacterBase::setSound(const string &file)
@@ -2188,7 +2210,7 @@ void CharacterBase::setBuff(int buffValue)
 				if (getGroup() != hero->getGroup() && hero->isPlayerOrCom() && hero->_state != State::HURT && hero->_state != State::DEAD)
 				{
 					float distanceX = (hero->getPosition() - getPosition()).x;
-					if (distanceX < kAttackRange)
+					if (abs(distanceX) < kAttackRange)
 					{
 						if (!hero->_isVisable)
 						{
@@ -2404,7 +2426,7 @@ void CharacterBase::removeBuffEffect(const string &type)
 			_healBuffEffect->removeFromParent();
 			_healBuffEffect = nullptr;
 			_healBuffValue = 0;
-			_buffStartTime = 0;
+			_healBuffTime = 0;
 		}
 		if (_powerBuffEffect)
 		{
@@ -2421,7 +2443,7 @@ void CharacterBase::removeBuffEffect(const string &type)
 			_dehealBuffEffect->removeFromParent();
 			_dehealBuffValue = 0;
 			_dehealBuffEffect = nullptr;
-			_debuffStartTime = 0;
+			_dehealBuffTime = 0;
 		}
 	}
 }
@@ -2475,27 +2497,27 @@ void CharacterBase::disableDebuff(float dt)
 
 void CharacterBase::healBuff(float dt)
 {
-	cc_timeval timeVal;
-	CCTime::gettimeofdayCocos2d(&timeVal, 0);
-	float curTime = timeVal.tv_sec * 1000 + timeVal.tv_usec / 1000;
-
-	if (!_buffStartTime)
+	if (!_healBuffTime)
 	{
-		_buffStartTime = curTime;
+		_healBuffTime = kBuffStarted;
 	}
-	int limitTime = 10000;
+	else
+	{
+		_healBuffTime += dt;
+	}
+	float limitTime = 10;
 
 	if (getName() == HeroEnum::Tsunade)
 	{
-		limitTime = 15000;
+		limitTime = 15;
 	}
 
-	if (_buffStartTime && curTime - _buffStartTime >= limitTime)
+	if (_healBuffTime >= limitTime)
 	{
 		unschedule(schedule_selector(CharacterBase::healBuff));
 		removeBuffEffect("hBuff");
 		_healBuffValue = 0;
-		_buffStartTime = 0;
+		_healBuffTime = 0;
 		return;
 	}
 
@@ -2584,36 +2606,42 @@ void CharacterBase::healBuff(float dt)
 
 void CharacterBase::dehealBuff(float dt)
 {
-	cc_timeval timeVal;
-	CCTime::gettimeofdayCocos2d(&timeVal, 0);
-	float curTime = timeVal.tv_sec * 1000 + timeVal.tv_usec / 1000;
+	if (!_dehealBuffTime)
+		_dehealBuffTime = kBuffStarted;
+	else
+		_dehealBuffTime += dt;
 
-	if (!_debuffStartTime)
-		_debuffStartTime = curTime;
-
-	if (_debuffStartTime && abs(_debuffStartTime - curTime) > 10000)
+	if (_dehealBuffTime >= 10)
 	{
-		unschedule(schedule_selector(CharacterBase::dehealBuff));
-		setWalkSpeed(_originSpeed);
-		removeBuffEffect("dhBuff");
-		_dehealBuffValue = 0;
-		_debuffStartTime = 0;
+		stopDehealBuff();
 		return;
 	}
 
+	CharacterBase *attacker = nullptr;
 	for (auto hero : getGameLayer()->_CharacterArray)
 	{
 		if (hero->getName() == HeroEnum::Asuma)
-			_slayer = hero;
+			attacker = hero;
+	}
+	if (!attacker) // 乱斗模式里阿斯玛可能已经换成别的角色
+	{
+		stopDehealBuff();
+		return;
 	}
 
-	if (getHP() <= _dehealBuffValue)
-		setDamage(_slayer, "c_hit", _dehealBuffValue, false);
-	else
-		setDamage(_slayer, "c_hit", _dehealBuffValue, false);
+	setDamage(attacker, "c_hit", _dehealBuffValue, false);
 
 	if (isPlayer())
 		getGameLayer()->setHPLose(getHpPercent());
+}
+
+void CharacterBase::stopDehealBuff()
+{
+	unschedule(schedule_selector(CharacterBase::dehealBuff));
+	setWalkSpeed(_originSpeed);
+	removeBuffEffect("dhBuff");
+	_dehealBuffValue = 0;
+	_dehealBuffTime = 0;
 }
 
 // FIXME: Only for Shikamaru's KageHand
@@ -2622,20 +2650,21 @@ void CharacterBase::lostBlood(float dt)
 	if (lbAttackerId == -1)
 		return;
 
+	CharacterBase *attacker = nullptr;
 	for (auto hero : getGameLayer()->_CharacterArray)
 	{
 		if (hero->getCharId() == lbAttackerId && hero->getName() == HeroEnum::Shikamaru)
-		{
-			_slayer = hero;
-			lbAttackerId = -1;
-		}
+			attacker = hero;
 	}
-
-	CCAssert(lbAttackerId == -1, "Not found Shikamaru");
-	if (lbAttackerId != -1)
+	if (!attacker) // 乱斗模式里鹿丸可能已经换成别的角色
+	{
+		removeLostBlood(0);
 		return;
+	}
+	// 与原版一致：每次抓住只扣一次血
+	lbAttackerId = -1;
 
-	setDamage(_slayer, "c_hit", lostBloodValue, false);
+	setDamage(attacker, "c_hit", lostBloodValue, false);
 
 	if (isPlayer())
 		getGameLayer()->setHPLose(getHpPercent());
@@ -2948,31 +2977,38 @@ void CharacterBase::setClone(int cloneTime)
 	getGameLayer()->addChild(clone, -clone->getPositionY());
 	clone->doAI();
 
+	// NOTE: 傀儡的 cloneTime 是种类编号，不是存在时间。
+	// 编号大于 0 的是勘九郎用奥义召出的山椒鱼和蝎，和蛞蝓、蜈蚣一样在场 15 秒
 	if (cloneTime > 0)
 	{
-		clone->scheduleOnce(schedule_selector(Hero::removeClone), cloneTime);
+		clone->scheduleOnce(schedule_selector(Hero::removeClone), clone->isKugutsu() ? 15 : cloneTime);
 	}
 }
 
 void CharacterBase::removeClone(float dt)
 {
-	dead();
+	if (_state != State::DEAD) // 可能刚被打掉，正在播倒下的动画
+		dead();
 }
 
 void CharacterBase::removeAllClones()
 {
-	auto &unitArray = getGameLayer()->_CharacterArray;
-	for (auto c : unitArray)
+	// NOTE: Hero::dealloc removes the unit from _CharacterArray, so collect them first
+	vector<Hero *> clones;
+	for (auto c : getGameLayer()->_CharacterArray)
 	{
 		if (c->getMaster() == this)
-		{
-			std::erase(unitArray, c);
-		}
+			clones.push_back(c);
 	}
+	for (auto c : clones)
+		c->dealloc();
 }
 
 void CharacterBase::setMon(const string &monName)
 {
+	if (monName == SummonEnum::SmallSlug && _monsterArray.size() >= 3)
+		return;
+
 	float monsterStayTime = _attackRangeY;
 
 	auto monster = Monster::create();
@@ -3063,17 +3099,9 @@ void CharacterBase::setMon(const string &monName)
 	}
 	else if (monName == SummonEnum::SmallSlug)
 	{
-		if (_monsterArray.size() < 3)
-		{
-			monster->setSkillEffect("smk");
-			_monsterArray.push_back(monster);
-			monster->doAI();
-		}
-		else
-		{
-			monster = nullptr;
-			return;
-		}
+		monster->setSkillEffect("smk");
+		_monsterArray.push_back(monster);
+		monster->doAI();
 	}
 	else if (monName == "Kuroari")
 	{
@@ -3404,7 +3432,7 @@ void CharacterBase::setTrap(const string &trapName)
 			if (getGroup() != hero->getGroup() && hero->isPlayerOrCom() && hero->_state != State::HURT && hero->_state != State::DEAD)
 			{
 				float distanceX = (hero->getPosition() - getPosition()).x;
-				if (distanceX < kAttackRange)
+				if (abs(distanceX) < kAttackRange)
 				{
 					if (!hero->_isVisable)
 					{
@@ -3581,6 +3609,18 @@ void CharacterBase::setMonAttack(int skillNum)
 	}
 }
 
+void CharacterBase::updateSkillButtonCD()
+{
+	auto hud = getGameLayer()->getHudLayer();
+	hud->skill1Button->setCD(_sAttackCD1 * 1000);
+	hud->skill2Button->setCD(_sAttackCD2 * 1000);
+	hud->skill3Button->setCD(_sAttackCD3 * 1000);
+
+	hud->skill1Button->_isColdChanged = true;
+	hud->skill2Button->_isColdChanged = true;
+	hud->skill3Button->_isColdChanged = true;
+}
+
 void CharacterBase::setTransform()
 {
 	CCNotificationCenter::sharedNotificationCenter()->removeObserver(this, "acceptAttack");
@@ -3636,6 +3676,9 @@ void CharacterBase::setTransform()
 		_sAttackCD1 -= 5;
 		_sAttackCD2 -= 5;
 		_sAttackCD3 -= 5;
+
+		if (isPlayer())
+			updateSkillButtonCD();
 	}
 
 	if (isPlayer())
@@ -3781,6 +3824,10 @@ void CharacterBase::nAttack()
 
 void CharacterBase::sAttack(ABType type)
 {
+	// 技能还没冷却好就不打断当前动作，否则角色会一直停在攻击状态（牙带着赤丸放技能时会遇到）
+	if ((type == SKILL1 && !_isCanSkill1) || (type == SKILL2 && !_isCanSkill2) || (type == SKILL3 && !_isCanSkill3))
+		return;
+
 	if (_state == State::IDLE || _state == State::WALK || _state == State::NATTACK)
 	{
 		if (!_isVisable)
@@ -4037,7 +4084,7 @@ bool CharacterBase::hurt()
 			if (getGroup() == hero->getGroup() &&
 				hero->getName() == HeroEnum::Chiyo &&
 				hero->_state != State::DEAD &&
-				hero->_buffStartTime)
+				hero->_healBuffTime)
 			{
 				Vec2 sp = hero->getPosition() - getPosition();
 				if (abs(sp.x) <= kAttackRange)
@@ -4105,7 +4152,7 @@ bool CharacterBase::hardHurt(int delayTime, bool isHurtAction, bool isCatch, boo
 			if (getGroup() == hero->getGroup() &&
 				hero->getName() == HeroEnum::Chiyo &&
 				hero->_state != State::DEAD &&
-				hero->_buffStartTime)
+				hero->_healBuffTime)
 			{
 				Vec2 sp = hero->getPosition() - getPosition();
 				if (abs(sp.x) <= kAttackRange)
@@ -4296,7 +4343,7 @@ void CharacterBase::floatUP(float floatHeight, bool isCancelSkill)
 			if (getGroup() == hero->getGroup() &&
 				hero->getName() == HeroEnum::Chiyo &&
 				hero->_state != State::DEAD &&
-				hero->_buffStartTime)
+				hero->_healBuffTime)
 			{
 				Vec2 sp = hero->getPosition() - getPosition();
 				if (abs(sp.x) <= kAttackRange)
@@ -4443,7 +4490,7 @@ void CharacterBase::dead()
 	if (isPlayerOrCom())
 	{
 		unschedule(schedule_selector(CharacterBase::healBuff));
-		_buffStartTime = 0;
+		_healBuffTime = 0;
 		unschedule(schedule_selector(CharacterBase::dehealBuff));
 
 		if (getName() != HeroEnum::RockLee &&

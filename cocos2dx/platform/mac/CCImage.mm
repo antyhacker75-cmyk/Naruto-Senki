@@ -450,22 +450,23 @@ static bool _initWithString(const char * pText, cocos2d::CCImage::ETextAlign eAl
 		
 		
 		NSRect textRect = NSMakeRect(xPadding, POTHigh - dimensions.height + yPadding, realDimensions.width, realDimensions.height);
-		//Disable antialias
-		
-		[[NSGraphicsContext currentContext] setShouldAntialias:NO];	
-		
-		NSImage *image = [[NSImage alloc] initWithSize:NSMakeSize(POTWide, POTHigh)];
-        
-		[image lockFocus];
-        
-        // patch for mac retina display and lableTTF
-        [[NSAffineTransform transform] set];
-		
-		//[stringWithAttributes drawAtPoint:NSMakePoint(xPadding, offsetY)]; // draw at offset position	
+		// 固定用每通道 8 位的位图来画。跟随屏幕取位图的话，广色域屏幕会给出 16 位数据，文字变成花屏
+		NSBitmapImageRep *bitmap = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+																		   pixelsWide:POTWide
+																		   pixelsHigh:POTHigh
+																		bitsPerSample:8
+																	  samplesPerPixel:4
+																			 hasAlpha:YES
+																			 isPlanar:NO
+																	   colorSpaceName:NSDeviceRGBColorSpace
+																		  bytesPerRow:POTWide * 4
+																		 bitsPerPixel:32];
+		memset([bitmap bitmapData], 0, POTWide * POTHigh * 4);
+		[NSGraphicsContext saveGraphicsState];
+		[NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithBitmapImageRep:bitmap]];
 		[stringWithAttributes drawInRect:textRect];
-		//[stringWithAttributes drawInRect:textRect withAttributes:tokenAttributesDict];
-		NSBitmapImageRep *bitmap = [[NSBitmapImageRep alloc] initWithFocusedViewRect:NSMakeRect (0.0f, 0.0f, POTWide, POTHigh)];
-		[image unlockFocus];
+		[[NSGraphicsContext currentContext] flushGraphics];
+		[NSGraphicsContext restoreGraphicsState];
 		
 		data = (unsigned char*) [bitmap bitmapData];  //Use the same buffer to improve the performance.
 		
@@ -484,7 +485,6 @@ static bool _initWithString(const char * pText, cocos2d::CCImage::ETextAlign eAl
 			bRet = true;
 		}
 		[bitmap release];
-		[image release];
 	} while (0);
     return bRet;
 }

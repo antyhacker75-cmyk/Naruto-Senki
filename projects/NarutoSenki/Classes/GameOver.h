@@ -27,7 +27,7 @@ public:
 	static GameOver *create(RenderTexture *snapshoot);
 
 private:
-	const char *resultChar = nullptr;
+	string resultChar;
 
 	void onBackToMenu(Ref *sender);
 	void listResult();

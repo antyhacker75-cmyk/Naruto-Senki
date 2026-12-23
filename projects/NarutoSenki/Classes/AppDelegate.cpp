@@ -1,8 +1,12 @@
 #include "AppDelegate.h"
+#include "GameLayer.h"
 #include "CCLuaEngine.h"
 #include "script_support/CCScriptSupport.h"
 
 #include "Systems/Initializer.hpp"
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
+#include "Utils/Debug/AutoTest.hpp"
+#endif
 
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
 #include <CoreFoundation/CoreFoundation.h>
@@ -170,19 +174,31 @@ bool AppDelegate::applicationDidFinishLaunching()
 	string path = FileUtils::sharedFileUtils()->fullPathForFilename("main.lua");
 	pEngine->executeScriptFile(path.c_str());
 
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
+	AutoTest::startIfRequested();
+#endif
+
 	return true;
 }
 
 void AppDelegate::applicationDidEnterBackground()
 {
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
+	GameLayer::onAppInactive();
+#else
 	Director::sharedDirector()->stopAnimation();
 
 	SimpleAudioEngine::sharedEngine()->pauseBackgroundMusic();
+#endif
 }
 
 void AppDelegate::applicationWillEnterForeground()
 {
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
+	GameLayer::onAppActive();
+#else
 	Director::sharedDirector()->startAnimation();
 
 	SimpleAudioEngine::sharedEngine()->resumeBackgroundMusic();
+#endif
 }

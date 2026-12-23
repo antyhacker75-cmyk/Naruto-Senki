@@ -3,6 +3,7 @@
 #include "GearLayer.h"
 #include "PauseLayer.h"
 #include "Data/UnitData.h"
+#include <deque>
 #include <memory>
 
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
@@ -79,6 +80,10 @@ public:
 	vector<Tower *> _TowerArray;
 	vector<Hero *> _CharacterArray;
 
+	/** 单位被移除后，飞行道具、召唤物和被抓住的角色可能还指着它（_master、_slayer 等都是裸指针），
+	 * 所以先保留一段时间再释放 */
+	void keepRemovedUnit(CharacterBase *unit);
+
 	bool _isShacking;
 
 	int _playNum;
@@ -123,6 +128,8 @@ public:
 	void checkTower();
 
 	void onPause();
+	/// 执行刚才因为奥义特写或开场动画而推迟的暂停
+	void flushPendingPause();
 	void resumeFromPause();
 	void onGear();
 	void playGameOpeningAnimation(float dt);
@@ -178,6 +185,11 @@ public:
 	static void keyEventHandle(GLFWwindow *window, int key, int scancode, int action, int modes);
 #elif (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
 	static void keyEventHandle(int key, int keyState);
+	static void releaseAllKeys();
+	/// 切到别的程序时自动暂停，切回来时恢复菜单音乐
+	static void onAppInactive();
+	static void holdMusicWhileInactive();
+	static void onAppActive();
 #endif
 
 private:
@@ -191,6 +203,7 @@ private:
 	int _lastPressedMovementKey;
 #elif (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
 	int _lastPressedMovementKey;
+	bool walkByHeldKeys();
 #endif
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
 	static void LPFN_ACCELEROMETER_KEYHOOK(UINT message, WPARAM wParam, LPARAM lParam);
@@ -201,6 +214,11 @@ private:
 	inline Vec2 getCustomSpawnPoint(HeroData &data);
 
 	bool isHUDInitialized = false;
+	bool _isOver = false;
+	bool _isPausePending = false;
+
+	vector<CharacterBase *> _removedHeroes;
+	std::deque<CharacterBase *> _removedUnits;
 	bool is4V4Mode = false;
 	vector<OnHUDInitializedCallback> callbackssList;
 

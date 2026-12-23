@@ -206,7 +206,7 @@ class Kakuzu : public Hero
 
 			if (isFreeState())
 			{
-				if (_isCanOugis1 && !_isControlled && !isSummonAble)
+				if (_isCanOugis1 && !_isControlled && isSummonAble)
 				{
 					changeSide(sp);
 					attack(OUGIS1);
@@ -311,7 +311,7 @@ class Kakuzu : public Hero
 
 	bool onHit(CharacterBase *attacker) override
 	{
-		if (_skillChangeBuffValue >= 0)
+		if (_skillChangeBuffValue > 0)
 		{
 			if (!attacker->getMaster())
 			{

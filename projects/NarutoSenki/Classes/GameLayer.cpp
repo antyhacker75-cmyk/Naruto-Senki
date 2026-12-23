@@ -13,6 +13,7 @@
 
 GameLayer *_gLayer = nullptr;
 bool _isFullScreen = false;
+static bool s_isAppInactive = false; // 玩家切到了别的 App
 
 void BattleRuntimeSystem::onGameStart(GameLayer *layer, bool skipInitFlogs, float flogSpawnDuration) const
 {
@@ -38,6 +39,7 @@ void BattleRuntimeSystem::onGameStart(GameLayer *layer, bool skipInitFlogs, floa
 		if (hero->isCom())
 			hero->doAI();
 	}
+	layer->flushPendingPause();
 }
 
 void BattleRuntimeSystem::updateGameTime(GameLayer *layer) const
@@ -138,6 +140,28 @@ GameLayer::~GameLayer()
 {
 	_gLayer = nullptr;
 	removeKeyEventHandler();
+
+	for (auto unit : _removedHeroes)
+		unit->release();
+	for (auto unit : _removedUnits)
+		unit->release();
+}
+
+void GameLayer::keepRemovedUnit(CharacterBase *unit)
+{
+	unit->retain();
+	if (unit->isPlayerOrCom())
+	{
+		// 被换掉的英雄很少，留到对局结束
+		_removedHeroes.push_back(unit);
+		return;
+	}
+	_removedUnits.push_back(unit);
+	if (_removedUnits.size() > 500)
+	{
+		_removedUnits.front()->release();
+		_removedUnits.pop_front();
+	}
 }
 
 bool GameLayer::init()
@@ -146,6 +170,9 @@ bool GameLayer::init()
 	setTouchEnabled(true);
 
 	_gLayer = this;
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
+	_isPausePending = s_isAppInactive; // 载入时就切走了，开局先暂停
+#endif
 	const auto &gd = getGameModeHandler()->gd;
 	_enableGear = gd.enableGear;
 	_isHardCoreGame = gd.isHardCore;
@@ -177,7 +204,19 @@ void GameLayer::onEnter()
 	if (_isSurrender)
 	{
 		onGameOver(false);
+		return;
 	}
+	if (ougisChar) // 从别的界面回来时奥义特写还没播完，对战继续停着
+	{
+		CCArray *childArray = getChildren();
+		Ref *pObject;
+		CCARRAY_FOREACH(childArray, pObject)
+		{
+			((Node *)pObject)->pauseSchedulerAndActions();
+		}
+		pauseSchedulerAndActions();
+	}
+	flushPendingPause();
 }
 
 void GameLayer::onExit()
@@ -715,6 +754,11 @@ void GameLayer::onPause()
 {
 	if (_isPause)
 		return;
+	if (ougisChar || !isRunning()) // 奥义特写播完、或刚关掉的界面切换完再暂停
+	{
+		_isPausePending = true;
+		return;
+	}
 
 	_isPause = true;
 	RenderTexture *snapshoot = RenderTexture::create(winSize.width, winSize.height);
@@ -753,9 +797,9 @@ void GameLayer::resumeFromPause()
 
 void GameLayer::onGear()
 {
-	if (!_enableGear)
+	if (!_enableGear || ougisChar || !isRunning())
 		return;
-	if (_isGear)
+	if (_isGear || _isPause)
 		return;
 	_isGear = true;
 
@@ -779,6 +823,10 @@ void GameLayer::onGear()
 
 void GameLayer::onGameOver(bool isWin)
 {
+	if (_isOver)
+		return;
+	_isOver = true;
+
 	removeKeyEventHandler();
 
 	if (_isPause)
@@ -823,7 +871,29 @@ void GameLayer::onLeft()
 		ac->unscheduleAllSelectors();
 	}
 
+	// 互相锁定的两个单位会让对方一直留在内存里
+	auto clearTarget = [](CharacterBase *unit)
+	{
+		unit->_mainTarget = nullptr;
+		for (auto monster : unit->getMonsterArray())
+			monster->_mainTarget = nullptr;
+	};
+	for (auto unit : _CharacterArray)
+		clearTarget(unit);
+	for (auto unit : _TowerArray)
+		clearTarget(unit);
+	for (auto unit : _KonohaFlogArray)
+		clearTarget(unit);
+	for (auto unit : _AkatsukiFlogArray)
+		clearTarget(unit);
+	for (auto unit : _removedHeroes)
+		unit->_mainTarget = nullptr;
+	for (auto unit : _removedUnits)
+		unit->_mainTarget = nullptr;
+
 	LoadLayer::unloadAllCharsIMG(_CharacterArray);
+	for (auto hero : _removedHeroes)
+		LoadLayer::unloadCharIMG(hero);
 	removeSprites(format("Unit/Tower/Tower{}.plist", mapId));
 
 	if (_isHardCoreGame)
@@ -863,22 +933,21 @@ void GameLayer::checkBackgroundMusic(float dt)
 			else
 			{
 				int id = (mapId - 1) > 4 ? 4 : (mapId - 1);
-				if (_playNum == 0)
+				// 每张地图按 2、3、1 的顺序循环三首音乐，跳过不存在的（第一张地图缺两首）
+				for (int i = 0; i < 3; i++)
 				{
-					SimpleAudioEngine::sharedEngine()->playBackgroundMusic(format("Audio/Music/Battle{}.ogg", 2 + id * 3).c_str(), false);
-					_playNum++;
-				}
-				else if (_playNum == 1)
-				{
-					SimpleAudioEngine::sharedEngine()->playBackgroundMusic(format("Audio/Music/Battle{}.ogg", 3 + id * 3).c_str(), false);
-					_playNum++;
-				}
-				else if (_playNum == 2)
-				{
-					SimpleAudioEngine::sharedEngine()->playBackgroundMusic(format("Audio/Music/Battle{}.ogg", 1 + id * 3).c_str(), false);
-					_playNum = 0;
+					auto music = format("Audio/Music/Battle{}.ogg", (_playNum + 1) % 3 + 1 + id * 3);
+					_playNum = (_playNum + 1) % 3;
+					if (FileUtils::sharedFileUtils()->isFileExist(FileUtils::sharedFileUtils()->fullPathForFilename(music.c_str())))
+					{
+						SimpleAudioEngine::sharedEngine()->playBackgroundMusic(music.c_str(), false);
+						break;
+					}
 				}
 			}
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
+			holdMusicWhileInactive();
+#endif
 		}
 	}
 }
@@ -928,6 +997,16 @@ void GameLayer::removeOugis()
 
 	blend->removeFromParent();
 	ougisChar = nullptr;
+	flushPendingPause();
+}
+
+void GameLayer::flushPendingPause()
+{
+	if (_isPausePending && _isStarted && !ougisChar && !_isPause && !_isGear && !_isOver)
+	{
+		_isPausePending = false;
+		onPause();
+	}
 }
 
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
@@ -942,6 +1021,7 @@ void GameLayer::setKeyEventHandler()
 #elif (CC_TARGET_PLATFORM == CC_PLATFORM_LINUX)
 	glfwSetKeyCallback(_window, keyEventHandle);
 #elif (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
+	releaseAllKeys(); // 清掉上一局结束时还按着的键
 	MacKeyboard_register();
 #endif
 }
@@ -954,6 +1034,7 @@ void GameLayer::removeKeyEventHandler()
 	glfwSetKeyCallback(_window, nullptr);
 #elif (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
 	MacKeyboard_unregister();
+	releaseAllKeys();
 #endif
 }
 
@@ -1280,149 +1361,200 @@ void GameLayer::LPFN_ACCELEROMETER_KEYHOOK(UINT message, WPARAM wParam, LPARAM l
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
 
 static bool s_macKeyState[256] = {};
+static bool s_musicPausedInBackground = false;
 
-#define isPressed(__KEY__) ((__KEY__) < 256 && s_macKeyState[__KEY__])
-
-#define MOVE_MAC(__W, __S, __D, __A, name, keyState)                                    \
-	{                                                                               \
-		if (keyState)                                                               \
-			_gLayer->_lastPressedMovementKey = name;                                \
-		else if (_gLayer->_lastPressedMovementKey == name)                          \
-			_gLayer->_lastPressedMovementKey = -100;                                \
-		int horizontal;                                                             \
-		int vertical;                                                               \
-		if (__W)                                                                    \
-		{                                                                           \
-			vertical = (isPressed(KEY_W) ? 1 : -1);                                \
-		}                                                                           \
-		else if (__S)                                                               \
-		{                                                                           \
-			vertical = (isPressed(KEY_S) ? -1 : 1);                                \
-		}                                                                           \
-		else                                                                        \
-		{                                                                           \
-			vertical = (isPressed(KEY_W) ? 1 : -1) + (isPressed(KEY_S) ? -1 : 1);  \
-			vertical = abs(vertical) > 1 ? vertical / 2 : vertical;                \
-		}                                                                           \
-		if (__D)                                                                    \
-		{                                                                           \
-			horizontal = (isPressed(KEY_D) ? 1 : -1);                              \
-		}                                                                           \
-		else if (__A)                                                               \
-		{                                                                           \
-			horizontal = (isPressed(KEY_A) ? -1 : 1);                              \
-		}                                                                           \
-		else                                                                        \
-		{                                                                           \
-			horizontal = (isPressed(KEY_D) ? 1 : -1) + (isPressed(KEY_A) ? -1 : 1); \
-			horizontal = abs(horizontal) > 1 ? horizontal / 2 : horizontal;        \
-		}                                                                           \
-		if (horizontal != 0 || vertical != 0)                                       \
-		{                                                                           \
-			if (!_gLayer->ougisChar)                                                \
-				_gLayer->currentPlayer->walk(Vec2(horizontal, vertical));           \
-		}                                                                           \
-		else if (_gLayer->currentPlayer->getState() == State::WALK)                 \
-		{                                                                           \
-			_gLayer->_lastPressedMovementKey = -100;                                \
-			_gLayer->currentPlayer->idle();                                         \
-		}                                                                           \
-		break;                                                                      \
+/// 方向键和 WASD 等效
+static int movementKey(int key)
+{
+	switch (key)
+	{
+	case KEY_W: case KEY_UP: return KEY_W;
+	case KEY_S: case KEY_DOWN: return KEY_S;
+	case KEY_A: case KEY_LEFT: return KEY_A;
+	case KEY_D: case KEY_RIGHT: return KEY_D;
 	}
+	return -1;
+}
+
+static bool isMovementHeld(int key)
+{
+	for (int i = 0; i < 256; i++)
+		if (s_macKeyState[i] && movementKey(i) == key)
+			return true;
+	return false;
+}
+
+/// 装备界面里数字键对应第几件，不是数字键时返回 -1
+static int gearIndexOf(int key)
+{
+	static const int rows[][9] = {
+		{KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9},
+		{KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5, KEY_KP_6, KEY_KP_7, KEY_KP_8, KEY_KP_9}};
+	for (auto &row : rows)
+		for (int i = 0; i < 9; i++)
+			if (row[i] == key)
+				return i;
+	return -1;
+}
+
+/// 按当前按住的方向移动，返回是否正在走
+bool GameLayer::walkByHeldKeys()
+{
+	// 暂停、购买装备、被对方井野控制时不能移动
+	if (_isPause || _isGear || _hudLayer->_isAllButtonLocked)
+		return false;
+
+	int horizontal = isMovementHeld(KEY_D) - isMovementHeld(KEY_A);
+	int vertical = isMovementHeld(KEY_W) - isMovementHeld(KEY_S);
+	// 相反方向同时按住时，以后按的为准
+	if (_lastPressedMovementKey == KEY_D)
+		horizontal = 1;
+	else if (_lastPressedMovementKey == KEY_A)
+		horizontal = -1;
+	else if (_lastPressedMovementKey == KEY_W)
+		vertical = 1;
+	else if (_lastPressedMovementKey == KEY_S)
+		vertical = -1;
+
+	if (horizontal != 0 || vertical != 0)
+	{
+		if (ougisChar)
+			return false;
+		currentPlayer->walk(Vec2(horizontal, vertical));
+		return true;
+	}
+	if (currentPlayer->getState() == State::WALK)
+		currentPlayer->idle();
+	return false;
+}
 
 void GameLayer::keyEventHandle(int key, int keyState)
 {
-	if (!_gLayer || !_gLayer->currentPlayer)
+	if (!_gLayer || !_gLayer->currentPlayer || !_gLayer->_hudLayer)
 		return;
 
 	if (key >= 0 && key < 256)
 		s_macKeyState[key] = (keyState != 0);
 
+	auto movement = movementKey(key);
+	if (movement != -1)
+	{
+		if (isMovementHeld(movement))
+		{
+			_gLayer->_lastPressedMovementKey = movement;
+		}
+		else if (_gLayer->_lastPressedMovementKey == movement)
+		{
+			// 松开后如果还按着别的方向，就继续朝那边走
+			_gLayer->_lastPressedMovementKey = -100;
+			for (int other : {KEY_W, KEY_S, KEY_A, KEY_D})
+				if (isMovementHeld(other))
+					_gLayer->_lastPressedMovementKey = other;
+		}
+		_gLayer->walkByHeldKeys();
+		return;
+	}
+
+	if (!keyState)
+	{
+		if (key == KEY_J)
+			_gLayer->_isAttackButtonRelease = true;
+		return;
+	}
+
 	switch (key)
 	{
-	case KEY_W:
-		MOVE_MAC(keyState, 0, 0, 0, KEY_W, keyState);
-	case KEY_S:
-		MOVE_MAC(0, keyState, 0, 0, KEY_S, keyState);
-	case KEY_A:
-		MOVE_MAC(0, 0, keyState, 0, KEY_A, keyState);
-	case KEY_D:
-		MOVE_MAC(0, 0, 0, keyState, KEY_D, keyState);
-	case KEY_J:
-		if (keyState)
-			_gLayer->_hudLayer->nAttackButton->click();
-		else
-			_gLayer->_isAttackButtonRelease = true;
-		break;
-	case KEY_L:
-		if (keyState)
-			_gLayer->_hudLayer->item1Button->click();
-		break;
-	case KEY_H:
-		if (keyState)
-			_gLayer->_hudLayer->skill5Button->click();
-		break;
-	case KEY_K:
-		if (keyState)
-			_gLayer->_hudLayer->skill4Button->click();
-		break;
-	case KEY_U:
-		if (keyState)
-			_gLayer->_hudLayer->skill1Button->click();
-		break;
-	case KEY_I:
-		if (keyState)
-			_gLayer->_hudLayer->skill2Button->click();
-		break;
-	case KEY_O:
-		if (keyState)
-			_gLayer->_hudLayer->skill3Button->click();
-		break;
-	case KEY_1: case KEY_KP_1:
-		if (_gLayer->_isGear && keyState) { auto &gb = _gLayer->_gearLayer->_screwLayer->getGearBtnArray(); if (gb.size()>=1 && gb.at(0)) gb.at(0)->click(); } break;
-	case KEY_2: case KEY_KP_2:
-		if (_gLayer->_isGear && keyState) { auto &gb = _gLayer->_gearLayer->_screwLayer->getGearBtnArray(); if (gb.size()>=2 && gb.at(1)) gb.at(1)->click(); } break;
-	case KEY_3: case KEY_KP_3:
-		if (_gLayer->_isGear && keyState) { auto &gb = _gLayer->_gearLayer->_screwLayer->getGearBtnArray(); if (gb.size()>=3 && gb.at(2)) gb.at(2)->click(); } break;
-	case KEY_B:
-		if (keyState) { if (_gLayer->_isGear) _gLayer->_gearLayer->confirmPurchase(); else _gLayer->_hudLayer->getItem3Button()->click(); } break;
-	case KEY_N:
-		if (keyState) _gLayer->_hudLayer->getItem4Button()->click(); break;
-	case KEY_M:
-		if (keyState) _gLayer->_hudLayer->getItem2Button()->click(); break;
 	case KEY_SPACE:
-		if (_gLayer->_enableGear && _gLayer->_isStarted && keyState && !_gLayer->_isPause)
-		{
-			if (_gLayer->_isGear)
-			{
-				Director::sharedDirector()->popScene();
-				_gLayer->_isGear = false;
-			}
-			else
-			{
-				_gLayer->onGear();
-			}
-		}
-		break;
+		if (_gLayer->_isGear)
+			_gLayer->_gearLayer->onResume(nullptr);
+		else if (_gLayer->_enableGear && _gLayer->_isStarted && !_gLayer->_isPause)
+			_gLayer->onGear();
+		return;
 	case KEY_ESCAPE: case KEY_ENTER:
-		if (keyState && _gLayer->_isStarted)
-		{
-			if (_gLayer->_isPause) { _gLayer->resumeFromPause(); }
-			else if (_gLayer->_isGear) { Director::sharedDirector()->popScene(); _gLayer->_isGear = false; }
-			else { _gLayer->onPause(); }
-		}
-		break;
+		if (!_gLayer->_isStarted)
+			return;
+		if (_gLayer->_isPause)
+			_gLayer->resumeFromPause();
+		else if (_gLayer->_isGear)
+			_gLayer->_gearLayer->onResume(nullptr);
+		else
+			_gLayer->onPause();
+		return;
+	}
+
+	if (_gLayer->_isPause)
+		return;
+	if (_gLayer->_isGear)
+	{
+		auto &buttons = _gLayer->_gearLayer->_screwLayer->getGearBtnArray();
+		int index = gearIndexOf(key);
+		if (key == KEY_B)
+			_gLayer->_gearLayer->confirmPurchase();
+		else if (index >= 0 && index < (int)buttons.size() && buttons.at(index))
+			buttons.at(index)->click();
+		return;
+	}
+	auto hud = _gLayer->_hudLayer;
+	if (hud->_isAllButtonLocked)
+		return;
+
+	switch (key)
+	{
+	case KEY_J: hud->nAttackButton->click(); break;
+	case KEY_U: hud->skill1Button->click(); break;
+	case KEY_I: hud->skill2Button->click(); break;
+	case KEY_O: hud->skill3Button->click(); break;
+	case KEY_K: hud->skill4Button->click(); break;
+	case KEY_H: hud->skill5Button->click(); break;
+	case KEY_L: hud->item1Button->click(); break;
+	case KEY_M: hud->getItem2Button()->click(); break;
+	case KEY_B: hud->getItem3Button()->click(); break;
+	case KEY_N: hud->getItem4Button()->click(); break;
 	}
 }
 
 bool GameLayer::checkHasAnyMovement()
 {
-	if (_gLayer && _gLayer->_lastPressedMovementKey != -100)
+	return _gLayer && _gLayer->_hudLayer && _gLayer->_lastPressedMovementKey != -100 && _gLayer->walkByHeldKeys();
+}
+
+void GameLayer::releaseAllKeys()
+{
+	for (int key = 0; key < 256; key++)
+		if (s_macKeyState[key])
+			keyEventHandle(key, 0);
+	memset(s_macKeyState, 0, sizeof(s_macKeyState));
+}
+
+void GameLayer::onAppInactive()
+{
+	s_isAppInactive = true;
+	releaseAllKeys();
+	if (_gLayer && !_gLayer->_isOver && !_gLayer->_isPause && !_gLayer->_isGear)
 	{
-		keyEventHandle(_gLayer->_lastPressedMovementKey, 1);
-		return true;
+		_gLayer->_isPausePending = true;
+		_gLayer->flushPendingPause();
 	}
-	return false;
+	holdMusicWhileInactive(); // 不在对局里（或正在买装备）时只停音乐
+}
+
+void GameLayer::holdMusicWhileInactive()
+{
+	if (s_isAppInactive && SimpleAudioEngine::sharedEngine()->isBackgroundMusicPlaying())
+	{
+		SimpleAudioEngine::sharedEngine()->pauseBackgroundMusic();
+		s_musicPausedInBackground = true;
+	}
+}
+
+void GameLayer::onAppActive()
+{
+	s_isAppInactive = false;
+	if (_gLayer)
+		_gLayer->_isPausePending = false;
+	if (s_musicPausedInBackground && !(_gLayer && _gLayer->_isPause))
+		SimpleAudioEngine::sharedEngine()->resumeBackgroundMusic();
+	s_musicPausedInBackground = false;
 }
 
 #elif !(CC_TARGET_PLATFORM == CC_PLATFORM_WIN32 || CC_TARGET_PLATFORM == CC_PLATFORM_LINUX)

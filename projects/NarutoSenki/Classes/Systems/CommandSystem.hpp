@@ -298,16 +298,20 @@ private:
 		   });
 		on(Command::setRevive, [](CharacterBase *thiz)
 		   {
+			   // 复活时可能换角色并改动 _CharacterArray，先记下要复活的人
+			   vector<RefPtr<Hero>> heros;
 			   for (auto hero : getGameLayer()->_CharacterArray)
 			   {
 				   if (thiz->getGroup() == hero->getGroup() &&
 					   hero->isPlayerOrCom() &&
 					   hero->_state == State::DEAD &&
 					   hero->rebornSprite)
-				   {
-					   hero->unschedule(schedule_selector(Hero::reborn));
-					   hero->reborn(0.1f);
-				   }
+					   heros.push_back(hero);
+			   }
+			   for (auto &hero : heros)
+			   {
+				   hero->unschedule(schedule_selector(Hero::reborn));
+				   hero->reborn(0.1f);
 			   }
 		   });
 		on(Command::setTrade, [](CharacterBase *thiz)

@@ -68005,8 +68005,8 @@ static int tolua_Cocos2d_KTools_readRecordTimeFromSQL00(lua_State* tolua_S)
  {
   const char* heroName = ((const char*)  tolua_tostring(tolua_S,2,0));
   {
-   const char* tolua_ret = (const char*)  KTools::readRecordTimeFromSQL(heroName);
-   tolua_pushstring(tolua_S,(const char*)tolua_ret);
+   std::string tolua_ret =  KTools::readRecordTimeFromSQL(heroName);
+   tolua_pushstring(tolua_S,tolua_ret.c_str());
   }
  }
  return 1;
